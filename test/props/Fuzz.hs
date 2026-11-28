@@ -40,8 +40,8 @@ instance Diagnostic Fuzzed where
 
 genText :: Range Int -> Gen Text
 genText r = Gen.text r (Gen.frequency
-  [ (3, Gen.alphaNum), (1, Gen.element "\n\t\r \ESC\x9b\x202E\x2028\xFFFD")
-  , (1, Gen.unicode), (1, Gen.element "漢字🙂é\x0301") ])
+  [ (3, Gen.alphaNum), (1, Gen.element ("\n\t\r \ESC\x9b\x202E\x2028\xFFFD" :: String))
+  , (1, Gen.unicode), (1, Gen.element ("漢字🙂é\x0301" :: String)) ])
 
 genFuzzed :: Gen Fuzzed
 genFuzzed = do

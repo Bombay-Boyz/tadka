@@ -1,3 +1,9 @@
+{-# OPTIONS_GHC -Wno-redundant-constraints #-}
+-- The @Token s ~ Char@ constraints below are deliberate: they are not used by
+-- the code, they restrict callers to streams whose offsets are code points.
+-- GHC reports a constraint it does not need as redundant, so that warning is
+-- off for this module.
+
 -- | One-directional adapter: megaparsec parse-error positions → tadka 'Span'
 -- . megaparsec carries a stream 'errorOffset' (a character
 -- offset), the natural bridge to tadka's offset-based spans.
