@@ -200,12 +200,12 @@ Help: check the spelling, or import the name
 
 <!-- output: format-json -->
 ```text
-{"causes":[],"code":"demo::E0001","cycleOmitted":false,"help":"check the spelling, or import the name","labels":[{"column":21,"file":"demo.hs","length":8,"line":1,"primary":true,"stale":false,"text":"not in scope"}],"message":"unbound variable quantity","related":[],"schemaVersion":1,"severity":"error","truncated":false,"url":null}
+{"causes":[],"code":"demo::E0001","cycleOmitted":false,"help":"check the spelling, or import the name","labels":[{"column":21,"endColumn":29,"endLine":1,"file":"demo.hs","length":8,"line":1,"offset":20,"primary":true,"rawText":"not in scope","stale":false,"staleReason":null,"text":"not in scope","unit":"codepoint"}],"message":"unbound variable quantity","rawHelp":"check the spelling, or import the name","rawMessage":"unbound variable quantity","related":[],"schemaVersion":2,"severity":"error","truncated":false,"url":null}
 ```
 
 The JSON has a `schemaVersion` field. It changes only when the shape of the
 JSON changes in a way a consumer must handle, independently of the package
-version. Currently it is `1`.
+version. Currently it is `2`. Version 2 added `offset`, `endLine`, `endColumn`, `unit`, `staleReason` and `rawText` to each label and `rawMessage` and `rawHelp` to each diagnostic; the existing keys are unchanged. The schema is published as [`schema/diagnostic.schema.json`](schema/diagnostic.schema.json).
 
 ## Configuration
 

@@ -24,6 +24,8 @@ import           Tadka.Internal.Sanitize    (escapeInline, isHostile, neutralise
 group :: Group
 group = Group "hostile text"
   [ ("no escape or bidi character survives in a source name (graphical, narratable)", prop_nameSafe)
+  , ("none survives in a message, a source name or a source line",                      prop_noHostileCharsInOutput)
+  , ("a source line keeps its width: carets do not move",                               prop_caretsStayPut)
   , ("a source name is escaped visibly, not dropped",                                   prop_nameVisible)
   , ("escapeInline output contains no hostile character",                               prop_escapeInlineClean)
   , ("neutraliseSourceChar is one-for-one and keeps tabs",                              prop_neutraliseOneForOne)
@@ -62,7 +64,10 @@ instance Diagnostic Demo where
     mkContextDegrading src (Labeled (rightOrErr (mkSpan 0 1)) Primary (Just "here") :| [])
 
 mkDemo :: Text -> Text -> Demo
-mkDemo name txt = Demo "problem" (rightOrErr (mkNamedSource name txt))
+mkDemo name txt = mkDemoMsg "problem" name txt
+
+mkDemoMsg :: Text -> Text -> Text -> Demo
+mkDemoMsg msg name txt = Demo msg (rightOrErr (mkNamedSource name txt))
 
 prop_nameSafe :: Property
 prop_nameSafe = withTests 300 . property $ do
@@ -91,3 +96,41 @@ prop_neutraliseOneForOne = withTests 200 . property $ do
   -- tabs survive; every other hostile character is replaced
   T.filter (== '\t') (T.map neutraliseSourceChar t) === T.filter (== '\t') t
   assert (not (T.any (\c -> isControl c && c /= '\t') (T.map neutraliseSourceChar t)))
+
+-- | The same property for every field at once: a hostile message, a hostile
+-- source name and hostile source text, on both terminal-facing targets.
+prop_noHostileCharsInOutput :: Property
+prop_noHostileCharsInOutput = withTests 300 . property $ do
+  m <- forAll (genHostile (Range.linear 0 12))
+  n <- forAll (T.cons 'f' <$> genHostile (Range.linear 0 8))
+  t <- forAll (genHostile (Range.linear 0 24))
+  let d = mkDemoMsg m n t
+  assert (not (leaks (renderG plainConfig d)))
+  assert (not (leaks (renderN plainConfig d)))
+
+-- | Neutralising is one for one, so a label under hostile text sits in the same
+-- column as it would under ordinary text of the same length.
+prop_caretsStayPut :: Property
+prop_caretsStayPut = withTests 100 . property $ do
+  -- Width-1 characters only: a tab expands by tab stop and CJK is double width,
+  -- neither of which is what is under test.
+  pre <- forAll (Gen.text (Range.linear 0 10)
+                   (Gen.frequency [ (4, Gen.element (filter (/= '\t') hostileChars))
+                                  , (3, Gen.alphaNum) ]))
+  let ordinary = T.replicate (T.length pre) "x"
+      src t    = rightOrErr (mkNamedSource "f.hs" (t <> "TARGET\n"))
+      span'    = rightOrErr (mkSpan (T.length pre) 6)
+      diag t   = SnippetDemo (src t) span'
+      caretCol out = T.length (T.takeWhile (/= '^') (lastCaretLine out))
+  caretCol (renderG plainConfig (diag pre)) === caretCol (renderG plainConfig (diag ordinary))
+  where
+    lastCaretLine out = case filter (T.any (== '^')) (T.lines out) of
+      (l : _) -> l
+      []      -> ""
+
+data SnippetDemo = SnippetDemo NamedSource Span
+
+instance Diagnostic SnippetDemo where
+  message _ = pretty ("problem" :: Text)
+  context (SnippetDemo src sp) =
+    mkContextDegrading src (Labeled sp Primary Nothing :| [])

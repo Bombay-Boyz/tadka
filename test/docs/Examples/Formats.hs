@@ -23,5 +23,5 @@ examples =
   [ Example "format-narratable" (renderWith narratableConfig demo)
       [ "unbound variable quantity", "Location: demo.hs" ]
   , Example "format-json" (renderWith jsonConfig demo)
-      [ "\"code\":\"demo::E0001\"", "\"schemaVersion\":1" ]
+      [ "\"code\":\"demo::E0001\"", "\"schemaVersion\":2" ]
   ]

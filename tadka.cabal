@@ -31,6 +31,7 @@ extra-doc-files:    CHANGELOG.md
 -- The `docs` test-suite reads these at run time (it checks the README and the
 -- tutorial against the compiled examples), so a source distribution needs them.
 extra-source-files: test/golden/fixtures/*.txt
+                    schema/diagnostic.schema.json
                     tadka-highlight/README.md
                     tadka-highlight/test/Smoke.hs
 
@@ -77,6 +78,7 @@ library
                     Tadka.Internal.SourceCode
                     Tadka.Internal.Terminal
                     Tadka.Internal.Sanitize
+                    Tadka.Internal.LineIndex
                     Tadka.Internal.Renderer.Graphical
                     Tadka.Internal.Renderer.Narratable
                     Tadka.Internal.Renderer.Json
@@ -179,11 +181,14 @@ test-suite props
                     PublicApi
                     PanicHook
                     HostileText
+                    Fuzz
+                    InstanceLaws
                     RelatedBudget
   build-depends:    base                          >=4.18 && <4.23
                   , tadka
                   , text                          >=2.0  && <2.3
                   , aeson                         >=2.1  && <2.4
+                  , bytestring                    >=0.11 && <0.13
                   , directory                     >=1.3  && <1.4
                   , prettyprinter                 >=1.7  && <1.8
                   , prettyprinter-ansi-terminal   >=1.1  && <1.2
@@ -246,7 +251,6 @@ library interop-ghc
   -- no CPP has been needed for the range below, but that should be confirmed
   -- by an actual per-version build in CI, not assumed from the bound alone.
   build-depends:    base       >=4.18 && <4.23
-                  , array      >=0.5  && <0.6
                   , tadka
                   , text       >=2.0  && <2.3
                   , ghc        >=9.6  && <9.15
@@ -290,3 +294,16 @@ test-suite interop
 source-repository head
   type:     git
   location: https://github.com/Bombay-Boyz/tadka.git
+
+-- Scaling benchmark and regression gate: the cost of reporting must not grow
+-- with the size of the source for each label. Uses only base and tadka.
+-- `cabal bench` runs it; it exits non-zero if a case exceeds its budget.
+benchmark source-scaling
+  import:           warnings
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   bench
+  main-is:          Main.hs
+  build-depends:    base           >=4.18 && <4.23
+                  , tadka
+                  , text           >=2.0  && <2.3
+                  , prettyprinter  >=1.7  && <1.8

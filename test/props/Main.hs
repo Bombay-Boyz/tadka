@@ -42,10 +42,12 @@ import qualified ContextLines
 import qualified PublicApi
 import qualified PanicHook
 import qualified HostileText
+import qualified Fuzz
+import qualified InstanceLaws
 import qualified RelatedBudget
 
 main :: IO ()
 main = do
   setLocaleEncoding utf8   -- tadka emits Unicode; be locale-independent
-  results <- traverse checkParallel [Phase1.group, Phase2.group, Phase3.group, Phase4.group, Phase5.group, Phase6.group, Phase7.group, Phase8.group, Phase9.group, Phase11.group, Phase12.group, Phase13.group, Tabs.group, TermColor.group, Hyperlink.group, LabelCollection.group, Labels.group, Cause.group, Source.group, LinePlanSpec.group, LayoutSpec.group, MultiLine.group, EdgeCases.group, Unicode.group, HighlightSafety.group, SourceLaws.group, HighlightRender.group, SourceRender.group, CauseFull.group, Bridge.group, ContextLines.group, PublicApi.group, PanicHook.group, HostileText.group, RelatedBudget.group]
+  results <- traverse checkParallel [Phase1.group, Phase2.group, Phase3.group, Phase4.group, Phase5.group, Phase6.group, Phase7.group, Phase8.group, Phase9.group, Phase11.group, Phase12.group, Phase13.group, Tabs.group, TermColor.group, Hyperlink.group, LabelCollection.group, Labels.group, Cause.group, Source.group, LinePlanSpec.group, LayoutSpec.group, MultiLine.group, EdgeCases.group, Unicode.group, HighlightSafety.group, SourceLaws.group, HighlightRender.group, SourceRender.group, CauseFull.group, Bridge.group, ContextLines.group, PublicApi.group, PanicHook.group, HostileText.group, Fuzz.group, InstanceLaws.group, RelatedBudget.group]
   unless (and results) exitFailure

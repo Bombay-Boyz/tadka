@@ -3,7 +3,7 @@
 HS_SOURCES := $(shell git ls-files '*.hs')
 
 
-.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock
+.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock check-width-table check-json-schema bench
 
 build:
 	cabal build all
@@ -25,6 +25,15 @@ lint:
 
 haddock:
 	cabal haddock tadka --haddock-all
+
+check-width-table:
+	runghc tools/gen-width-table.hs --check
+
+check-json-schema:
+	sh tools/check-json-schema.sh
+
+bench:
+	cabal bench source-scaling
 
 test-golden:
 	cabal test golden --test-show-details=direct

@@ -18,7 +18,6 @@ module Tadka.Internal.Renderer.Narratable
 
 import qualified Data.List.NonEmpty                    as NE
 import           Data.Text                             (Text)
-import           Data.Char                             (isControl)
 import qualified Data.Text                             as T
 import           Numeric.Natural                       (Natural)
 import           Prettyprinter                         (Doc, LayoutOptions (..),
@@ -34,7 +33,7 @@ import           Tadka.Internal.Config                 (CauseDetail (..), Config
 import           Tadka.Internal.Context                (Context, LabelKind (..),
                                                         LabelState (..), Labeled (..),
                                                         SourceGroup (..), contextSourceGroups)
-import           Tadka.Internal.Sanitize               (escapeInline)
+import           Tadka.Internal.Sanitize               (escapeInline, neutraliseLeafChar)
 import           Tadka.Internal.SourceCode             (SourceCode (..))
 import           Tadka.Internal.Diagnostic             (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Related                (RelatedTree (..),
@@ -81,7 +80,7 @@ docToProse :: Doc Ann -> Text
 docToProse =
     T.map flat . renderSimplyDecorated id wrap . treeForm . layoutPretty (LayoutOptions Unbounded)
   where wrap ann inner = toProseMarker ann <> inner <> toProseMarker ann
-        flat c = if isControl c then ' ' else c   -- one line per sentence; strip control chars
+        flat = neutraliseLeafChar   -- one line per sentence; strip control and bidi characters
 
 renderNarratable :: Diagnostic e => NarratableOptions -> e -> Text
 renderNarratable opts e = T.intercalate "\n" (renderProse opts (SomeDiagnostic e))
@@ -233,7 +232,7 @@ numRelated (SomeDiagnostic e) = length (related e)
 -- | Text of source line @n@ (1-based), fetched as a one-line window. Total.
 lineTextAt :: SourceCode a => a -> Int -> Text
 lineTextAt src n = case scLines src (n, n) of
-  ((_, t) : _) -> T.map (\c -> if isControl c then ' ' else c) t
+  ((_, t) : _) -> T.map neutraliseLeafChar t
   []           -> ""
 
 tshow :: Show a => a -> Text

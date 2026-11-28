@@ -38,7 +38,7 @@ import           GHC.Conc                 (getUncaughtExceptionHandler,
                                            setUncaughtExceptionHandler)
 
 import           Tadka.Internal.Config    (Config, defaultConfig)
-import           Tadka.Internal.Diagnostic (Diagnostic, SomeDiagnostic (..))
+import           Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Render   (reportDiagnosticTo)
 import           Tadka.Internal.Renderer.Narratable
                    (narratableOptions, renderNarratable)
@@ -61,6 +61,19 @@ instance Show DiagnosticException where
   show (DiagnosticException (SomeDiagnostic e)) = diagnosticShow e
 
 instance Exception DiagnosticException
+
+-- | A 'DiagnosticException' is a diagnostic: it answers every question as the
+-- diagnostic it carries does.
+instance Diagnostic DiagnosticException where
+  message         (DiagnosticException sd) = message sd
+  context         (DiagnosticException sd) = context sd
+  code            (DiagnosticException sd) = code sd
+  severity        (DiagnosticException sd) = severity sd
+  help            (DiagnosticException sd) = help sd
+  url             (DiagnosticException sd) = url sd
+  related         (DiagnosticException sd) = related sd
+  diagnosticId    (DiagnosticException sd) = diagnosticId sd
+  diagnosticCause (DiagnosticException sd) = diagnosticCause sd
 
 -- | The plain-prose rendering 'DiagnosticException''s 'Show' instance uses,
 -- exposed directly for a caller's own 'Show'\/'Exception' instance to

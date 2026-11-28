@@ -42,14 +42,14 @@ group = Group "OSC 8 hyperlinks"
   , ("HyperlinkAlways wraps a present URL in OSC 8",         prop_alwaysWrapsUrl)
   , ("no URL: Always and Never render identically",         prop_noUrlNoDifference)
   , ("the wrap adds only the OSC 8 escape, nothing else",    prop_structureInvariant)
-  , ("unresolved Auto behaves like Always (mirrors colour)", prop_autoUnresolvedWraps)
+  , ("unresolved Auto resolves to off in the pure selectRenderer", prop_autoUnresolvedWraps)
   , ("a raw ESC in the message is neutralised, not leaked",  prop_messageEscNeverLeaks)
   ]
 
 -- === generators ============================================================
 
 genCaps :: Gen TerminalCaps
-genCaps = TerminalCaps <$> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool
+genCaps = TerminalCaps <$> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool
 
 genHyperlinkMode :: Gen HyperlinkMode
 genHyperlinkMode = Gen.element [HyperlinkAuto, HyperlinkAlways, HyperlinkNever]
@@ -202,7 +202,8 @@ prop_structureInvariant = property $ do
 prop_autoUnresolvedWraps :: Property
 prop_autoUnresolvedWraps = withTests 1 . property $
   let d = HD "type mismatch" (Just (rightOrErr (mkUrl "https://example.org/errors/E0001")))
-  in renderGfx HyperlinkAuto d === renderGfx HyperlinkAlways d
+  in do renderGfx HyperlinkAuto d === renderGfx HyperlinkNever d
+        assert (renderGfx HyperlinkAuto d /= renderGfx HyperlinkAlways d)
 
 -- A raw ESC embedded in the message text must never reach the rendered
 -- report: 'Tadka.Internal.Renderer.Graphical.docToText' already strips

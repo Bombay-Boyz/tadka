@@ -10,10 +10,27 @@
 -- @tools/.ucd-cache/@ (gitignored); the checked-in artifact is @Table.hs@.
 --
 -- The UCD version is pinned in 'ucdVersion' and echoed into the generated
--- file's header, per the Phase 1 risk note (UCD version drift).
+-- file's header (UCD version drift).
+--
+-- Usage:
+--
+-- > runghc tools/gen-width-table.hs            -- regenerate Table.hs
+-- > runghc tools/gen-width-table.hs --check    -- fail if Table.hs differs from a regeneration
+-- > runghc tools/gen-width-table.hs --record   -- (re)write tools/ucd-checksums.txt
+--
+-- Integrity: every downloaded file is checked against the SHA-256 recorded in
+-- @tools/ucd-checksums.txt@ (committed). A mismatch is an error: the file the
+-- generator would consume is not the file that was reviewed. A file with no
+-- recorded digest is accepted with a warning; run @--record@ once after
+-- bumping 'ucdVersion', review the diff, and commit the digests.
+--
+-- To move to a newer Unicode version: change 'ucdVersion', delete
+-- @tools/.ucd-cache/@ and @tools/ucd-checksums.txt@, run with @--record@, then
+-- run the generator and review the diff of @Table.hs@.
 module Main (main) where
 
-import           Control.Monad     (unless)
+import           Control.Exception (IOException, try)
+import           Control.Monad     (forM, unless, when)
 import           GHC.IO.Encoding   (setLocaleEncoding, utf8)
 import           Data.List         (sort)
 import           Data.Text         (Text)
@@ -21,9 +38,10 @@ import qualified Data.Text         as T
 import qualified Data.Text.IO      as TIO
 import           Numeric           (readHex)
 import           System.Directory  (createDirectoryIfMissing, doesFileExist)
+import           System.Environment (getArgs)
 import           System.Exit       (die)
 import           System.FilePath   ((</>))
-import           System.Process    (callProcess)
+import           System.Process    (callProcess, readProcess)
 
 -- | Pinned Unicode Character Database version. Bump deliberately and rerun.
 ucdVersion :: String
@@ -47,12 +65,26 @@ sources =
   , ("emoji/emoji-data.txt",                   "emoji-data.txt")
   ]
 
+checksumFile :: FilePath
+checksumFile = "tools" </> "ucd-checksums.txt"
+
 main :: IO ()
 main = do
   setLocaleEncoding utf8  -- UCD files are UTF-8; ambient locale may be POSIX
+  args <- getArgs
+  let recordMode = "--record" `elem` args
+      checkMode  = "--check"  `elem` args
   putStrLn ("tadka width-table generator - UCD " <> ucdVersion)
   createDirectoryIfMissing True cacheDir
   mapM_ ensureCached sources
+  digests <- forM sources $ \(_, name) -> do
+    d <- sha256 (cacheDir </> name)
+    pure (ucdVersion <> "/" <> name, d)
+  if recordMode
+    then do
+      writeFile checksumFile (unlines [ d <> "  " <> k | (k, d) <- digests ])
+      putStrLn ("wrote " <> checksumFile)
+    else verifyDigests digests
 
   eaw <- readUcd "EastAsianWidth.txt"
   gc  <- readUcd "DerivedGeneralCategory.txt"
@@ -64,10 +96,52 @@ main = do
       gbFor nm  = coalesce [ r | (r, p) <- gbp, p == nm ]
       extPict   = coalesce [ r | (r, p) <- emo, p == "Extended_Pictographic" ]
 
-  writeFile outFile (renderModule wide zeroWidth gbFor extPict)
-  putStrLn ("wrote " <> outFile
-            <> " (wide=" <> show (length wide)
-            <> ", zero=" <> show (length zeroWidth) <> " ranges)")
+  -- Sanity: a truncated or wrongly parsed file must not produce a table that
+  -- quietly treats every character as narrow.
+  when (length wide < 100 || length zeroWidth < 100 || null extPict) $
+    die "parsed UCD data is implausibly small; refusing to write a table"
+
+  let new = renderModule wide zeroWidth gbFor extPict
+  if checkMode
+    then do
+      old <- readFile outFile
+      -- Force the read before comparing so the handle is closed.
+      if length old `seq` old == new
+        then putStrLn (outFile <> " is up to date")
+        else die (outFile <> " differs from a regeneration; run the generator and commit the result")
+    else do
+      writeFile outFile new
+      putStrLn ("wrote " <> outFile
+                <> " (wide=" <> show (length wide)
+                <> ", zero=" <> show (length zeroWidth) <> " ranges)")
+
+-- | SHA-256 of a file, via @sha256sum@ or, where that is missing, @shasum -a 256@.
+sha256 :: FilePath -> IO String
+sha256 path = do
+  r <- try (readProcess "sha256sum" [path] "") :: IO (Either IOException String)
+  out <- case r of
+    Right o -> pure o
+    Left _  -> readProcess "shasum" ["-a", "256", path] ""
+  pure (takeWhile (/= ' ') out)
+
+-- | Compare downloaded files with the committed digests. A mismatch is fatal;
+-- a file with no recorded digest only warns.
+verifyDigests :: [(String, String)] -> IO ()
+verifyDigests digests = do
+  haveFile <- doesFileExist checksumFile
+  recorded <- if haveFile
+    then do
+      t <- readFile checksumFile
+      pure [ (k, d) | l <- lines t, [d, k] <- [words l] ]
+    else pure []
+  mapM_ (\(k, d) -> case lookup k recorded of
+            Nothing -> putStrLn ("warning: no recorded SHA-256 for " <> k
+                                 <> " (run with --record, review, commit " <> checksumFile <> ")")
+            Just want
+              | want == d -> pure ()
+              | otherwise -> die ("SHA-256 mismatch for " <> k <> "\n  recorded: " <> want
+                                  <> "\n  actual:   " <> d))
+        digests
 
 -- | Download a source file into the cache if it is not already present.
 ensureCached :: (String, FilePath) -> IO ()

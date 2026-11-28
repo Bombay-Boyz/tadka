@@ -26,11 +26,11 @@ module Tadka.Internal.Renderer.Json
   ) where
 
 import           Control.Applicative       ((<|>))
+import           Data.Char                 (isControl)
 import           Data.Aeson                (FromJSON (..), ToJSON (..), Value (Object), object,
-                                            withObject, (.:), (.=))
+                                            withObject, (.!=), (.:), (.:?), (.=))
 import qualified Data.Aeson.KeyMap         as KM
 import qualified Data.List.NonEmpty        as NE
-import           Data.Char                 (isControl)
 import           Data.Text                 (Text)
 import qualified Data.Text                 as T
 import           Numeric.Natural           (Natural)
@@ -48,10 +48,12 @@ import           Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..)
 import           Tadka.Internal.Related    (RelatedTree (..), TerminationReason (..),
                                             defaultRelatedNodeLimit, walkCauses,
                                             walkRelatedLimited)
+import           Tadka.Internal.Sanitize   (neutraliseLeafChar)
 import           Tadka.Internal.SourceCode (SourceCode (..))
-import           Tadka.Internal.Span       (LineCol (..), resolvedStart, spanLength)
+import           Tadka.Internal.Span       (LineCol (..), StaleReason (..), resolvedEnd,
+                                            resolvedStart, spanLength, spanOffset)
 import           Tadka.Internal.Types      (severityJsonTag, unDiagnosticCode,
-                                            unLength, unUrl)
+                                            unLength, unOffset, unUrl)
 
 -- | Resolved settings for the JSON handler (populated only by @selectRenderer@).
 data JsonOptions = JsonOptions
@@ -84,6 +86,12 @@ data LabelDTO = LabelDTO
   , ldText    :: Maybe Text
   , ldPrimary :: Bool
   , ldStale   :: Bool
+  , ldOffset      :: Maybe Int    -- ^ 0-based offset of the span's first character
+  , ldEndLine     :: Maybe Int    -- ^ line of the position just past the span
+  , ldEndColumn   :: Maybe Int    -- ^ column of the position just past the span
+  , ldUnit        :: Text         -- ^ the unit of offset, length and columns: always @"codepoint"@
+  , ldStaleReason :: Maybe Text   -- ^ why a stale label is stale (@"span-out-of-bounds"@)
+  , ldRawText     :: Maybe Text   -- ^ the label text with its line breaks kept
   }
   deriving (Eq, Show)
 
@@ -100,6 +108,8 @@ data DiagnosticDTO = DiagnosticDTO
   , dtoCauses       :: [CauseDTO]
   , dtoTruncated    :: Bool
   , dtoCycleOmitted :: Bool
+  , dtoRawMessage   :: Text         -- ^ the message with its line breaks kept
+  , dtoRawHelp      :: Maybe Text   -- ^ the help text with its line breaks kept
   }
   deriving (Eq, Show)
 
@@ -112,6 +122,12 @@ instance ToJSON LabelDTO where
     , "text"    .= ldText l
     , "primary" .= ldPrimary l
     , "stale"   .= ldStale l
+    , "offset"      .= ldOffset l
+    , "endLine"     .= ldEndLine l
+    , "endColumn"   .= ldEndColumn l
+    , "unit"        .= ldUnit l
+    , "staleReason" .= ldStaleReason l
+    , "rawText"     .= ldRawText l
     ]
 
 instance FromJSON LabelDTO where
@@ -123,6 +139,12 @@ instance FromJSON LabelDTO where
     <*> o .: "text"
     <*> o .: "primary"
     <*> o .: "stale"
+    <*> o .:? "offset"
+    <*> o .:? "endLine"
+    <*> o .:? "endColumn"
+    <*> (o .:? "unit" .!= "codepoint")
+    <*> o .:? "staleReason"
+    <*> o .:? "rawText"
 
 -- | A diagnostic's own @diagnosticCause@ chain, one entry per cause. Under
 -- 'CauseSummary' (the default) that is lightweight provenance (code +
@@ -162,6 +184,8 @@ instance ToJSON DiagnosticDTO where
     , "causes"       .= dtoCauses d
     , "truncated"    .= dtoTruncated d
     , "cycleOmitted" .= dtoCycleOmitted d
+    , "rawMessage"   .= dtoRawMessage d
+    , "rawHelp"      .= dtoRawHelp d
     ]
 
 -- | The inverse of the 'ToJSON' instance above, field for field. Ignores an
@@ -181,6 +205,8 @@ instance FromJSON DiagnosticDTO where
     <*> o .: "causes"
     <*> o .: "truncated"
     <*> o .: "cycleOmitted"
+    <*> (o .:? "rawMessage" .!= "")
+    <*> o .:? "rawHelp"
 
 -- | The JSON schema's own version, independent of the package version:
 -- bumped only when the /shape/ of 'DiagnosticDTO'\/'LabelDTO'\/'CauseDTO'
@@ -191,7 +217,7 @@ instance FromJSON DiagnosticDTO where
 -- version") can assert on this field instead, independent of which tadka
 -- release produced it.
 currentSchemaVersion :: Int
-currentSchemaVersion = 1
+currentSchemaVersion = 2
 
 -- | Convert a Phase 3 walk tree into a DTO. Cycle-marker children become the
 -- @cycleOmitted@ flag (not nested entries); depth-truncation becomes
@@ -217,6 +243,8 @@ toDTOLimited cd depth nodeLimit (RelatedTree sd@(SomeDiagnostic e) children term
   , dtoCauses       = map (causeDTO cd depth nodeLimit) (walkCauses depth sd)
   , dtoTruncated    = term == DepthTruncated || term == BudgetTruncated
   , dtoCycleOmitted = any isCycle children
+  , dtoRawMessage   = docToRawText (message e)
+  , dtoRawHelp      = docToRawText <$> help e
   }
   where isCycle (RelatedTree _ _ t) = t == CycleOmitted
 
@@ -235,11 +263,23 @@ labelsDTO = concatMap groupLabels . contextSourceGroups
       , ldText    = docToText <$> txt
       , ldPrimary = k == Primary
       , ldStale   = False
+      , ldOffset      = Just (unOffset (spanOffset rs))
+      , ldEndLine     = Just (lcLine (resolvedEnd rs))
+      , ldEndColumn   = Just (lcColumn (resolvedEnd rs))
+      , ldUnit        = "codepoint"
+      , ldStaleReason = Nothing
+      , ldRawText     = docToRawText <$> txt
       }
-    toLabel file (Labeled (LabelStale _) k txt) = LabelDTO
+    toLabel file (Labeled (LabelStale why) k txt) = LabelDTO
       { ldFile = file, ldLine = Nothing, ldColumn = Nothing, ldLength = Nothing
       , ldText = docToText <$> txt, ldPrimary = k == Primary, ldStale = True
+      , ldOffset = Nothing, ldEndLine = Nothing, ldEndColumn = Nothing
+      , ldUnit = "codepoint", ldStaleReason = Just (staleReasonTag why)
+      , ldRawText = docToRawText <$> txt
       }
+
+    staleReasonTag :: StaleReason -> Text
+    staleReasonTag SpanOutOfBounds = "span-out-of-bounds"
 
 -- | Render to JSON, merging @"schemaVersion"@ into the root object
 -- alongside 'DiagnosticDTO''s own fields (never into a nested 'dtoRelated'
@@ -269,8 +309,16 @@ causeDTO CauseFull depth nodeLimit c =
 causeDTO CauseSummary _ _ (SomeDiagnostic e) =
   CauseDTOSummary (unDiagnosticCode <$> code e) (docToText (message e))
 
+-- | Like 'docToText' but keeping line breaks and tabs: the message as its author
+-- wrote it. Every other control character (the ones that start terminal escape
+-- sequences) is still replaced, so a consumer that prints the field is not
+-- handed an escape sequence.
+docToRawText :: Doc Ann -> Text
+docToRawText = T.map (\c -> if isControl c && c /= '\n' && c /= '\t' then ' ' else c)
+             . renderStrict . layoutPretty (LayoutOptions Unbounded)
+
 -- Plain-text rendering of an annotated document (annotations discarded); JSON
 -- string values carry the raw message\/label\/help text.
 docToText :: Doc Ann -> Text
-docToText = T.map (\c -> if isControl c then ' ' else c)
+docToText = T.map neutraliseLeafChar
           . renderStrict . layoutPretty (LayoutOptions Unbounded)

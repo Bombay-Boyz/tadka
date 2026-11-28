@@ -3,7 +3,7 @@
   "severity": "error",
   "message": "conflicting instance defined here",
   "labels": [
-    { "file": "Prelude.hs", "line": 1, "column": 1, "length": 8, "text": "conflicting instance", "primary": true, "stale": false }
+    { "file": "Prelude.hs", "line": 1, "column": 1, "length": 8, "text": "conflicting instance", "primary": true, "stale": false, "endColumn": 9, "endLine": 1, "offset": 0, "rawText": "conflicting instance", "staleReason": null, "unit": "codepoint" }
   ],
   "help": null,
   "url": null,
@@ -11,5 +11,7 @@
   "causes": [],
   "truncated": false,
   "cycleOmitted": true,
-  "schemaVersion": 1
+  "rawHelp": null,
+  "rawMessage": "conflicting instance defined here",
+  "schemaVersion": 2
 }

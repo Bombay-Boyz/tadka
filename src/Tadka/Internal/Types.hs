@@ -18,6 +18,7 @@ module Tadka.Internal.Types
   , NamedSource
   , sourceName
   , sourceText
+  , namedSourceIndex
   , mkNamedSource
   , SourceError (..)
     -- * Diagnostic codes
@@ -49,6 +50,8 @@ import           Data.Maybe (isJust)
 import           Data.Text (Text)
 import qualified Data.Text as T
 import           Network.URI (parseAbsoluteURI)
+
+import           Tadka.Internal.LineIndex (LineIndex, mkLineIndex)
 
 -- ---------------------------------------------------------------------------
 -- Offset / Length
@@ -108,11 +111,28 @@ data LineCol = LineCol
 -- | A named blob of source text. The constructor is not exported; the
 -- 'sourceName' / 'sourceText' selectors are read-only. Construct via
 -- 'mkNamedSource'.
+--
+-- A line index is built, lazily, the first time a position or a line is asked
+-- for, and shared by every later query, so resolving many spans against one
+-- source does not rescan it. Equality compares the name and the text; 'Show'
+-- prints the name only, because a source can be large and 'Show' on a
+-- diagnostic is for debugging.
 data NamedSource = NamedSource
   { sourceName :: !Text
   , sourceText :: !Text
+  , nsIndex    :: LineIndex   -- ^ lazy: built on first use
   }
-  deriving (Eq, Show)
+
+instance Eq NamedSource where
+  a == b = sourceName a == sourceName b && sourceText a == sourceText b
+
+instance Show NamedSource where
+  showsPrec d ns = showParen (d > 10) $
+    showString "NamedSource " . shows (sourceName ns)
+
+-- | The line index of a source (internal; built lazily, once per source).
+namedSourceIndex :: NamedSource -> LineIndex
+namedSourceIndex = nsIndex
 
 -- | Why 'mkNamedSource' rejected an input.
 data SourceError = EmptySourceName
@@ -123,7 +143,7 @@ data SourceError = EmptySourceName
 mkNamedSource :: Text -> Text -> Either SourceError NamedSource
 mkNamedSource name txt
   | T.null name = Left EmptySourceName
-  | otherwise   = Right (NamedSource name txt)
+  | otherwise   = Right (NamedSource name txt (mkLineIndex txt))
 
 -- ---------------------------------------------------------------------------
 -- DiagnosticCode

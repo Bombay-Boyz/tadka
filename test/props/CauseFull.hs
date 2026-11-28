@@ -60,9 +60,11 @@ prop_onceEach = property $ do
   n <- forAll (Gen.int (Range.linear 1 6))
   mapM_ (\(name, r) -> expectOnce name (r full (rootWith n)) n) renderers
   where
+    -- A full cause is a whole diagnostic, which the JSON renderer writes with
+    -- its message twice: @message@ and @rawMessage@.
     expectOnce name out n = do
       annotate name
-      mapM_ (\k -> T.count (marker k) out === 1) [1 .. n]
+      mapM_ (\k -> T.count (marker k) out === (if name == "json" then 2 else 1)) [1 .. n]
 
 prop_onceEachSummary :: Property
 prop_onceEachSummary = property $ do

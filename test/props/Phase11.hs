@@ -66,6 +66,12 @@ prop_totalAllTargets = property $ do
 marker :: Text
 marker = "ZZMARKERZZ"
 
+-- | How many times one rendering of the marked message may contain the marker:
+-- once, except JSON, which carries a message twice (@message@ and @rawMessage@).
+copies :: Target -> Int
+copies TJson = 2
+copies _     = 1
+
 cyclic :: GD
 cyclic =
   let d = GD ("dup problem " <> marker) Nothing NoContext Nothing Nothing
@@ -74,7 +80,7 @@ cyclic =
 
 prop_cycleMarker :: Property
 prop_cycleMarker = withTests 1 . property $
-  mapM_ (\tgt -> assert (T.count marker (renderTarget tgt (SomeDiagnostic cyclic)) <= 1))
+  mapM_ (\tgt -> assert (T.count marker (renderTarget tgt (SomeDiagnostic cyclic)) <= copies tgt))
         [TGraphical, TNarratable, TJson]
 
 -- Success Criterion: a genuinely staled span (out of bounds) renders a clear

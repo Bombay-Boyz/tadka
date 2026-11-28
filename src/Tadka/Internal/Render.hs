@@ -30,7 +30,8 @@ import           Prettyprinter.Render.Text      (renderStrict)
 import           Tadka.Internal.Ann             (Ann)
 import           Tadka.Internal.Config          (Config, Target (..), configTarget)
 import           Tadka.Internal.Diagnostic      (Diagnostic)
-import           Tadka.Internal.Terminal        (detectTerminalCaps, handleIsUnicode, resolveConfig)
+import           Tadka.Internal.Terminal        (detectTerminalCaps, handleIsUnicode, noCaps,
+                                                 resolveConfig)
 import           Tadka.Internal.Renderer.Graphical
                    (GraphicalOptions, graphicalOptions, renderGraphical)
 import           Tadka.Internal.Renderer.Json
@@ -56,12 +57,22 @@ data Renderer (t :: Target) where
 data SomeRenderer = forall t. SomeRenderer (Renderer t)
 
 
+-- | Choose the renderer a 'Config' asks for.
+--
+-- Pure, so it cannot look at a terminal: a colour, Unicode or hyperlink mode
+-- still set to its @Auto@ value is resolved here, deterministically, to \"off\"
+-- (no colour, ASCII glyphs, no hyperlinks). Rendering with a bare
+-- @selectRenderer defaultConfig@ therefore never emits an escape sequence into
+-- a log or a pipe. To have @Auto@ follow a destination, use
+-- 'renderDiagnosticTo' or 'reportDiagnosticTo', which detect it first; an
+-- explicit @Always@ mode is honoured here as given.
 selectRenderer :: Config -> SomeRenderer
-selectRenderer cfg =
+selectRenderer cfg0 =
   case fromMaybe TGraphical (configTarget cfg) of
     TGraphical  -> SomeRenderer (Graphical  (graphicalOptions cfg))
     TNarratable -> SomeRenderer (Narratable (narratableOptions cfg))
     TJson       -> SomeRenderer (Json       (jsonOptions cfg))
+  where cfg = resolveConfig noCaps cfg0
 
 -- | Render a diagnostic with a specific renderer. Signature fixed here; each
 -- arm dispatches to its handler body.

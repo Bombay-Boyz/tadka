@@ -3,15 +3,17 @@
   "severity": "error",
   "message": "top-level problem",
   "labels": [
-    { "file": "example.hs", "line": 3, "column": 9, "length": 3, "text": "here", "primary": true, "stale": false }
+    { "file": "example.hs", "line": 3, "column": 9, "length": 3, "text": "here", "primary": true, "stale": false, "endColumn": 12, "endLine": 3, "offset": 20, "rawText": "here", "staleReason": null, "unit": "codepoint" }
   ],
   "help": "see the related items",
   "url": null,
   "related": [
-    { "code": "pkg::E1001", "severity": "error", "message": "first related problem", "labels": [], "help": null, "url": null, "related": [], "causes": [], "truncated": true, "cycleOmitted": false }
+    { "code": "pkg::E1001", "severity": "error", "message": "first related problem", "labels": [], "help": null, "url": null, "related": [], "causes": [], "truncated": true, "cycleOmitted": false, "rawHelp": null, "rawMessage": "first related problem" }
   ],
   "causes": [],
   "truncated": false,
   "cycleOmitted": false,
-  "schemaVersion": 1
+  "rawHelp": "see the related items",
+  "rawMessage": "top-level problem",
+  "schemaVersion": 2
 }

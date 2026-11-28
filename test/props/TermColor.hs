@@ -24,8 +24,9 @@ import           Tadka.Internal.Config              (configPalette, configRelate
                                                      configTabWidth, configTarget,
                                                      configColorMode, configUnicodeMode,
                                                      defaultPalette)
-import           Tadka.Internal.Terminal            (TerminalCaps (..), resolveColor,
-                                                     resolveConfig, resolveUnicode)
+import           Tadka.Internal.Terminal            (TerminalCaps (..), capsFromEnv,
+                                                     resolveColor, resolveConfig,
+                                                     resolveUnicode)
 
 group :: Group
 group = Group "Terminal detection & colour"
@@ -34,6 +35,8 @@ group = Group "Terminal detection & colour"
   , ("auto colour: NO_COLOR always wins",         prop_noColorWins)
   , ("auto colour: force beats tty",              prop_forceColor)
   , ("auto colour: else follows tty",             prop_ttyColor)
+  , ("auto colour: CLICOLOR=0 off unless forced",  prop_cliColorOff)
+  , ("environment variable conventions",           prop_envConventions)
   , ("auto Unicode follows the locale",           prop_autoUnicode)
   , ("resolveConfig eliminates every Auto",       prop_noAutoAfter)
   , ("resolveConfig is idempotent",               prop_idempotent)
@@ -46,7 +49,7 @@ group = Group "Terminal detection & colour"
 -- === generators ===========================================================
 
 genCaps :: Gen TerminalCaps
-genCaps = TerminalCaps <$> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool
+genCaps = TerminalCaps <$> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool <*> Gen.bool
 
 genColor :: Gen ColorMode
 genColor = Gen.element [ColorAuto, ColorAlways, ColorNever]
@@ -81,8 +84,30 @@ prop_forceColor = property $ do
 prop_ttyColor :: Property
 prop_ttyColor = property $ do
   caps0 <- forAll genCaps
-  let caps = caps0 { capNoColor = False, capForceColor = False }
+  let caps = caps0 { capNoColor = False, capForceColor = False, capCliColorOff = False }
   resolveColor caps ColorAuto === (if capIsTerminal caps then ColorAlways else ColorNever)
+
+prop_cliColorOff :: Property
+prop_cliColorOff = property $ do
+  caps0 <- forAll genCaps
+  let caps = caps0 { capNoColor = False, capForceColor = False, capCliColorOff = True }
+  resolveColor caps ColorAuto === ColorNever
+  resolveColor caps { capForceColor = True } ColorAuto === ColorAlways
+
+-- The environment conventions, tested against a lookup function.
+prop_envConventions :: Property
+prop_envConventions = withTests 1 . property $ do
+  let caps vs = capsFromEnv (`lookup` vs) True True
+  capNoColor (caps [("NO_COLOR", "")])        === False   -- empty does not count
+  capNoColor (caps [("NO_COLOR", "1")])       === True
+  capForceColor (caps [("FORCE_COLOR", "0")]) === False
+  capForceColor (caps [("FORCE_COLOR", "false")]) === False
+  capForceColor (caps [("FORCE_COLOR", "1")]) === True
+  capForceColor (caps [("CLICOLOR_FORCE", "1")]) === True
+  capCliColorOff (caps [("CLICOLOR", "0")])   === True
+  capCliColorOff (caps [("CLICOLOR", "1")])   === False
+  capNoHyperlink (caps [("NO_HYPERLINK", "")]) === False
+  capForceHyperlink (caps [("FORCE_HYPERLINK", "0")]) === False
 
 prop_autoUnicode :: Property
 prop_autoUnicode = property $ do

@@ -11,5 +11,7 @@
   ],
   "truncated": false,
   "cycleOmitted": false,
-  "schemaVersion": 1
+  "rawHelp": null,
+  "rawMessage": "failed to compile `Main`",
+  "schemaVersion": 2
 }

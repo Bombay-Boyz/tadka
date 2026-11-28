@@ -53,3 +53,18 @@ class Diagnostic e where
 -- | An existentially-wrapped diagnostic. No @Show@ constraint: every operation
 -- a renderer performs goes through 'Diagnostic''s methods.
 data SomeDiagnostic = forall e. Diagnostic e => SomeDiagnostic e
+
+-- | A 'SomeDiagnostic' is itself a diagnostic that answers every question as
+-- the value it wraps does, so the value 'Tadka.Internal.Exception.catchDiagnostic'
+-- hands back can be reported directly: @reportDiagnostic cfg someDiagnostic@.
+-- Rendering @SomeDiagnostic e@ is identical to rendering @e@.
+instance Diagnostic SomeDiagnostic where
+  message         (SomeDiagnostic e) = message e
+  context         (SomeDiagnostic e) = context e
+  code            (SomeDiagnostic e) = code e
+  severity        (SomeDiagnostic e) = severity e
+  help            (SomeDiagnostic e) = help e
+  url             (SomeDiagnostic e) = url e
+  related         (SomeDiagnostic e) = related e
+  diagnosticId    (SomeDiagnostic e) = diagnosticId e
+  diagnosticCause (SomeDiagnostic e) = diagnosticCause e

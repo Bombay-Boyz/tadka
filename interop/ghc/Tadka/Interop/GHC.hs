@@ -1,5 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
-
 -- | One-directional adapter: GHC 'SrcSpan' → tadka 'Span'.
 --
 -- A plain function against the core span types; no core module depends on
@@ -39,15 +37,14 @@ module Tadka.Interop.GHC
   , ghcColumnToCharIndex
   ) where
 
-import           Data.Array       (Array, bounds, listArray, (!))
 import           Data.Bits        (shiftL, shiftR)
-import           Data.List        (scanl')
 import           Data.Text        (Text)
 import qualified Data.Text        as T
 import           GHC.Types.SrcLoc (SrcSpan (..), srcSpanEndCol, srcSpanEndLine,
                                    srcSpanStartCol, srcSpanStartLine)
 
 import           Tadka            (Span, mkSpan)
+import           Tadka.Internal.LineIndex (LineIndex, lineStartOffset, lineTextRaw, mkLineIndex)
 
 -- | Why a 'SrcSpan' could not be converted.
 data SrcSpanConvError
@@ -55,24 +52,6 @@ data SrcSpanConvError
   | LineColOutOfBounds Int Int -- ^ a 1-based (line, column) not present in the source
   | NegativeSpanLength        -- ^ end preceded start
   deriving (Eq, Show)
-
--- | A source text indexed by line, built once. Holds, for each line, its text
--- and the character offset at which it starts. Construction is lazy in the
--- line texts, so building the index costs one pass over the source and
--- nothing per line until that line is asked for.
-data LineIndex = LineIndex
-  { liLines  :: !(Array Int Text)  -- ^ the lines, without their @\\n@
-  , liStarts :: !(Array Int Int)   -- ^ character offset of the start of each line
-  }
-
--- | Index a source text. A source that ends with a newline has a final, empty
--- line, as in 'Tadka.SourceCode'.
-mkLineIndex :: Text -> LineIndex
-mkLineIndex src = LineIndex (listArray (0, n - 1) ls) (listArray (0, n - 1) starts)
-  where
-    ls     = T.splitOn "\n" src                    -- never empty
-    n      = length ls
-    starts = scanl' (\acc l -> acc + T.length l + 1) 0 ls  -- +1 per newline
 
 -- | The 0-based index of the character that GHC reports at the given 1-based
 -- column of a line, following GHC's tab rule (a tab advances the column to the
@@ -111,13 +90,11 @@ offsetFromLineCol = offsetFromLineColIx . mkLineIndex
 -- | 'offsetFromLineCol' against a prebuilt 'LineIndex': an array lookup and a
 -- walk over the one line.
 offsetFromLineColIx :: LineIndex -> Int -> Int -> Maybe Int
-offsetFromLineColIx ix line col
-  | line < 1 || line > n = Nothing
-  | otherwise = do
-      i <- ghcColumnToCharIndex (liLines ix ! (line - 1)) col
-      pure (liStarts ix ! (line - 1) + i)
-  where
-    n = snd (bounds (liLines ix)) + 1
+offsetFromLineColIx ix line col = do
+  txt   <- lineTextRaw ix line
+  start <- lineStartOffset ix line
+  i     <- ghcColumnToCharIndex txt col
+  pure (start + i)
 
 -- | Convert a GHC 'SrcSpan' to a tadka 'Span', given the source text (needed to
 -- turn GHC's 1-based line/column into a character offset and length).

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tadka/tadka/schema/diagnostic.schema.json",
+  "title": "tadka diagnostic (JSON renderer output)",
+  "description": "The document produced by tadka's JSON renderer. The root object carries schemaVersion; nested related and full-cause entries have the same shape without it. Offsets, lengths and columns count Unicode code points, not bytes or UTF-16 units; lines and columns are 1-based, offsets 0-based. Keys may be added within a schemaVersion only if consumers can ignore them; a removed or retyped key bumps schemaVersion.",
+  "$ref": "#/$defs/root",
+  "$defs": {
+    "root": {
+      "allOf": [
+        { "$ref": "#/$defs/diagnostic" },
+        {
+          "type": "object",
+          "required": ["schemaVersion"],
+          "properties": { "schemaVersion": { "const": 2 } }
+        }
+      ]
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "message", "labels", "help", "url", "related", "causes", "truncated", "cycleOmitted"],
+      "properties": {
+        "code":         { "type": ["string", "null"] },
+        "severity":     { "enum": ["error", "warning", "advice"] },
+        "message":      { "type": "string", "description": "Single line: line breaks and control characters replaced by spaces." },
+        "rawMessage":   { "type": "string", "description": "The message with line breaks and tabs kept (other control characters replaced). Added in schemaVersion 2." },
+        "labels":       { "type": "array", "items": { "$ref": "#/$defs/label" } },
+        "help":         { "type": ["string", "null"] },
+        "rawHelp":      { "type": ["string", "null"] },
+        "url":          { "type": ["string", "null"] },
+        "related":      { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } },
+        "causes":       { "type": "array", "items": { "$ref": "#/$defs/cause" } },
+        "truncated":    { "type": "boolean", "description": "Related entries were dropped at the depth limit or the node limit." },
+        "cycleOmitted": { "type": "boolean" }
+      }
+    },
+    "label": {
+      "type": "object",
+      "required": ["file", "line", "column", "length", "text", "primary", "stale"],
+      "properties": {
+        "file":        { "type": "string" },
+        "line":        { "type": ["integer", "null"], "minimum": 1 },
+        "column":      { "type": ["integer", "null"], "minimum": 1 },
+        "length":      { "type": ["integer", "null"], "minimum": 0 },
+        "text":        { "type": ["string", "null"] },
+        "primary":     { "type": "boolean" },
+        "stale":       { "type": "boolean" },
+        "offset":      { "type": ["integer", "null"], "minimum": 0 },
+        "endLine":     { "type": ["integer", "null"], "minimum": 1 },
+        "endColumn":   { "type": ["integer", "null"], "minimum": 1 },
+        "unit":        { "const": "codepoint" },
+        "staleReason": { "enum": ["span-out-of-bounds", null] },
+        "rawText":     { "type": ["string", "null"] }
+      }
+    },
+    "cause": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": { "code": { "type": ["string", "null"] }, "message": { "type": "string" } }
+        },
+        { "$ref": "#/$defs/diagnostic" }
+      ]
+    }
+  }
+}

@@ -3,7 +3,7 @@
   "severity": "error",
   "message": "undefined variable `foo`",
   "labels": [
-    { "file": "example.hs", "line": 3, "column": 9, "length": 3, "text": "not in scope", "primary": true, "stale": false }
+    { "file": "example.hs", "line": 3, "column": 9, "length": 3, "text": "not in scope", "primary": true, "stale": false, "endColumn": 12, "endLine": 3, "offset": 20, "rawText": "not in scope", "staleReason": null, "unit": "codepoint" }
   ],
   "help": "did you mean `bar`?",
   "url": "https://example.org/errors/E0001",
@@ -11,5 +11,7 @@
   "causes": [],
   "truncated": false,
   "cycleOmitted": false,
-  "schemaVersion": 1
+  "rawHelp": "did you mean `bar`?",
+  "rawMessage": "undefined variable `foo`",
+  "schemaVersion": 2
 }

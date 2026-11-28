@@ -9,6 +9,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'   # weekly: catches upstream drift (the UCD table, new GHC releases)
 
 permissions:
   contents: read
@@ -86,6 +88,13 @@ jobs:
       # Malformed deriveDiagnostic uses must fail at compile time.
       - name: Compile-fail tests
         run: sh tools/check-compile-fail.sh
+
+      # The JSON renderer's output must satisfy the published JSON Schema.
+      - name: JSON Schema
+        if: matrix.ghc == '9.14.1'
+        run: |
+          python3 -m pip install --quiet jsonschema
+          sh tools/check-json-schema.sh
 
   # ---------------------------------------------------------------------------
   # Lint. The library code is HLint-clean, so this is a hard gate.
@@ -258,3 +267,80 @@ jobs:
 
       - name: Interop tests
         run: cabal test interop --test-show-details=direct
+
+  # ---------------------------------------------------------------------------
+  # Scaling gate: the cost of reporting must not grow with source size per
+  # label. Fails if a case blows its (generous) budget.
+  # ---------------------------------------------------------------------------
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Cache Cabal store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+            dist-newstyle
+          key: bench-${{ runner.os }}-${{ env.LATEST_GHC }}-${{ hashFiles('**/*.cabal', 'cabal.project') }}
+
+      - name: Scaling benchmark
+        run: cabal bench source-scaling --benchmark-options=--quiet
+
+  # ---------------------------------------------------------------------------
+  # The checked-in Unicode width table must equal a regeneration from the
+  # pinned UCD version. Needs the network (unicode.org), so it runs weekly and
+  # whenever the generator or the table changes, not on every push.
+  # ---------------------------------------------------------------------------
+  width-table:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Regenerate and compare
+        run: runghc tools/gen-width-table.hs --check
+
+  # ---------------------------------------------------------------------------
+  # Coverage. Reported as an artifact; not a gate.
+  # ---------------------------------------------------------------------------
+  coverage:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Tests with coverage
+        run: cabal test golden props docs interop --enable-coverage --test-show-details=direct
+
+      - name: Collect HPC reports
+        run: |
+          mkdir -p coverage
+          find dist-newstyle -type d -name html -path '*hpc*' -exec cp -r {} coverage/ \; || true
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpc-coverage
+          path: coverage
+          if-no-files-found: ignore

@@ -8,6 +8,8 @@
 -- No compatibility guarantee.
 module Tadka.Internal.Terminal
   ( TerminalCaps (..)
+  , noCaps
+  , capsFromEnv
   , detectTerminalCaps
   , handleIsUnicode
   , resolveColor
@@ -16,11 +18,12 @@ module Tadka.Internal.Terminal
   , resolveConfig
   ) where
 
-import           Data.Maybe          (isJust, listToMaybe)
+import           Data.Maybe          (catMaybes, listToMaybe)
 import qualified Data.Text           as T
 import           System.Environment  (lookupEnv)
 import           Data.Char           (toUpper)
-import           System.IO           (Handle, hGetEncoding, hIsTerminalDevice)
+import           System.Console.ANSI (hSupportsANSI)
+import           System.IO           (Handle, hGetEncoding)
 
 import           Tadka.Internal.Config (ColorMode (..), Config, HyperlinkMode (..),
                                         UnicodeMode (..), configColorMode,
@@ -30,38 +33,73 @@ import           Tadka.Internal.Config (ColorMode (..), Config, HyperlinkMode (.
 
 -- | Detected capabilities of an output destination and environment.
 data TerminalCaps = TerminalCaps
-  { capIsTerminal      :: Bool   -- ^ the handle is an interactive terminal
-  , capNoColor         :: Bool   -- ^ @NO_COLOR@ is present (any value)
-  , capForceColor      :: Bool   -- ^ @CLICOLOR_FORCE@ is present and not @"0"@
+  { capIsTerminal      :: Bool   -- ^ the handle is a terminal that understands ANSI escapes (not @TERM=dumb@)
+  , capNoColor         :: Bool   -- ^ @NO_COLOR@ is set to a non-empty value
+  , capForceColor      :: Bool   -- ^ @CLICOLOR_FORCE@ or @FORCE_COLOR@ is set to a value other than empty, @0@ or @false@
   , capUnicode         :: Bool   -- ^ the locale looks UTF-8 and the handle's own encoding is a Unicode one
-  , capNoHyperlink     :: Bool   -- ^ @NO_HYPERLINK@ is present (any value)
-  , capForceHyperlink  :: Bool   -- ^ @FORCE_HYPERLINK@ is present and not @"0"@
+  , capNoHyperlink     :: Bool   -- ^ @NO_HYPERLINK@ is set to a non-empty value
+  , capForceHyperlink  :: Bool   -- ^ @FORCE_HYPERLINK@ is set to a value other than empty or @0@
+  , capCliColorOff     :: Bool   -- ^ @CLICOLOR=0@: colour off unless forced
   }
   deriving (Eq, Show)
 
--- | Gather capabilities for a handle: TTY status, @NO_COLOR@\/@CLICOLOR_FORCE@,
--- a UTF-8 locale check (@LC_ALL@ > @LC_CTYPE@ > @LANG@, POSIX precedence), and
--- the hyperlink pair below.
+-- | The capabilities of a destination about which nothing is known: not a
+-- terminal, no environment variables, not Unicode. Resolving a 'Config'
+-- against this gives the deterministic, plain rendering that the pure
+-- 'Tadka.Internal.Render.selectRenderer' uses for any mode still @Auto@.
+noCaps :: TerminalCaps
+noCaps = TerminalCaps
+  { capIsTerminal = False, capNoColor = False, capForceColor = False
+  , capUnicode = False, capNoHyperlink = False, capForceHyperlink = False
+  , capCliColorOff = False }
+
+-- | The environment variables 'capsFromEnv' reads.
+envNames :: [String]
+envNames =
+  [ "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR"
+  , "NO_HYPERLINK", "FORCE_HYPERLINK" ]
+
+-- | Interpret the colour and hyperlink environment variables, given a lookup
+-- function, whether the destination is an ANSI terminal, and whether it can
+-- show Unicode. Pure, so the conventions can be tested without touching the
+-- process environment.
+--
+-- * @NO_COLOR@ (<https://no-color.org>) applies only when set /and non-empty/.
+-- * @CLICOLOR_FORCE@ and @FORCE_COLOR@ force colour on, except when empty,
+--   @0@ or (for @FORCE_COLOR@) @false@.
+-- * @CLICOLOR=0@ turns colour off when nothing forces it on.
+-- * @NO_HYPERLINK@ and @FORCE_HYPERLINK@ follow the same shapes.
+capsFromEnv :: (String -> Maybe String) -> Bool -> Bool -> TerminalCaps
+capsFromEnv env isTerm uni = TerminalCaps
+  { capIsTerminal     = isTerm
+  , capNoColor        = nonEmpty "NO_COLOR"
+  , capForceColor     = truthy "CLICOLOR_FORCE" || truthy "FORCE_COLOR"
+  , capUnicode        = uni
+  , capNoHyperlink    = nonEmpty "NO_HYPERLINK"
+  , capForceHyperlink = truthy "FORCE_HYPERLINK"
+  , capCliColorOff    = env "CLICOLOR" == Just "0"
+  }
+  where
+    nonEmpty k = maybe False (not . null) (env k)
+    truthy k   = maybe False (`notElem` ["", "0", "false"]) (env k)
+
+-- | Gather capabilities for a handle: whether it is an ANSI terminal (via
+-- 'System.Console.ANSI.hSupportsANSI', which also answers correctly for
+-- Windows consoles and @TERM=dumb@), the colour and hyperlink environment
+-- variables ('capsFromEnv'), and a UTF-8 locale check (@LC_ALL@ >
+-- @LC_CTYPE@ > @LANG@, POSIX precedence).
 --
 -- @FORCE_HYPERLINK@ is the convention the @supports-hyperlinks@ package (used
 -- by Yarn and other JS CLIs) already established for forcing OSC 8 on.
 -- @NO_HYPERLINK@ has no equivalent cross-tool precedent the way @NO_COLOR@
--- does; it is a tadka-local variable that simply mirrors @NO_COLOR@'s shape
--- (any value disables) for consistency and so a future shared convention could
--- slot in without an API change.
+-- does; it is a tadka-local variable that mirrors @NO_COLOR@'s shape.
 detectTerminalCaps :: Handle -> IO TerminalCaps
 detectTerminalCaps h = do
-  term        <- hIsTerminalDevice h
-  noColor     <- isJust <$> lookupEnv "NO_COLOR"
-  force       <- maybe False (/= "0") <$> lookupEnv "CLICOLOR_FORCE"
-  localeUtf8  <- localeIsUtf8
-  handleUtf8  <- handleIsUnicode h
-  let uni = localeUtf8 && handleUtf8
-  noHyper     <- isJust <$> lookupEnv "NO_HYPERLINK"
-  forceHyper  <- maybe False (/= "0") <$> lookupEnv "FORCE_HYPERLINK"
-  pure TerminalCaps { capIsTerminal = term, capNoColor = noColor
-                    , capForceColor = force, capUnicode = uni
-                    , capNoHyperlink = noHyper, capForceHyperlink = forceHyper }
+  term       <- hSupportsANSI h
+  vals       <- catMaybes <$> traverse (\k -> fmap (k,) <$> lookupEnv k) envNames
+  localeUtf8 <- localeIsUtf8
+  handleUtf8 <- handleIsUnicode h
+  pure (capsFromEnv (`lookup` vals) term (localeUtf8 && handleUtf8))
 
 -- | Whether the handle's own text encoding is a Unicode one (UTF-8, UTF-16,
 -- UTF-32). The locale environment variables say what the terminal probably
@@ -83,15 +121,17 @@ localeIsUtf8 = do
   pure (maybe False (T.isInfixOf (T.pack "utf") . T.toLower . T.pack) active)
 
 -- | Resolve a colour mode against capabilities. Explicit modes pass through;
--- @Auto@ obeys @NO_COLOR@ (off), then @CLICOLOR_FORCE@ (on), then TTY status.
+-- @Auto@ obeys @NO_COLOR@ (off), then @CLICOLOR_FORCE@\/@FORCE_COLOR@ (on), then
+-- @CLICOLOR=0@ (off), then whether the destination is an ANSI terminal.
 resolveColor :: TerminalCaps -> ColorMode -> ColorMode
 resolveColor _    ColorAlways = ColorAlways
 resolveColor _    ColorNever  = ColorNever
 resolveColor caps ColorAuto
-  | capNoColor caps    = ColorNever
-  | capForceColor caps = ColorAlways
-  | capIsTerminal caps = ColorAlways
-  | otherwise          = ColorNever
+  | capNoColor caps      = ColorNever
+  | capForceColor caps   = ColorAlways
+  | capCliColorOff caps  = ColorNever
+  | capIsTerminal caps   = ColorAlways
+  | otherwise            = ColorNever
 
 -- | Resolve a Unicode mode against capabilities. Explicit modes pass through;
 -- @Auto@ becomes 'UnicodeAlways' on a UTF-8 locale, else 'UnicodeAscii'.

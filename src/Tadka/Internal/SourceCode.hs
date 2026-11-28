@@ -22,7 +22,8 @@ import           Data.Maybe           (fromMaybe)
 import           Data.Text            (Text)
 import qualified Data.Text            as T
 
-import           Tadka.Internal.Types (LineCol (..), NamedSource, sourceName, sourceText)
+import           Tadka.Internal.LineIndex (indexLength, indexLineCount, lineTextRaw, locateOffset)
+import           Tadka.Internal.Types (LineCol (..), NamedSource, namedSourceIndex, sourceName)
 
 -- | A named body of source text that spans can point into.
 --
@@ -55,21 +56,19 @@ class SourceCode a where
 
 instance SourceCode NamedSource where
   scName      = sourceName
-  scLength    = T.length . sourceText
-  scLineCount = (+ 1) . T.count (T.singleton '\n') . sourceText
-  scLines ns (lo, hi)
-    | hi < lo'  = []
-    | otherwise = zip [lo' ..]
-                      (map dropCR (take (hi - lo' + 1)
-                                        (drop (lo' - 1) (T.splitOn (T.singleton '\n') (sourceText ns)))))
+  scLength    = indexLength . namedSourceIndex
+  scLineCount = indexLineCount . namedSourceIndex
+  scLines ns (lo, hi) =
+    [ (n, dropCR t)
+    | n <- [lo' .. min hi (indexLineCount ix)]
+    , Just t <- [lineTextRaw ix n]
+    ]
     where
+      ix  = namedSourceIndex ns
       lo' = max 1 lo
       dropCR t = fromMaybe t (T.stripSuffix (T.singleton '\r') t)
-  scLocate ns off = LineCol lineNo col
-    where
-      prefix = T.take off (sourceText ns)
-      lineNo = T.count (T.singleton '\n') prefix + 1
-      col    = T.length (snd (T.breakOnEnd (T.singleton '\n') prefix)) + 1
+  scLocate ns off = LineCol line col
+    where (line, col) = locateOffset (namedSourceIndex ns) off
 
 -- | Any 'SourceCode', with its type forgotten. This is what a
 -- 'Tadka.Internal.Context.Context' stores, and what to use to put sources of

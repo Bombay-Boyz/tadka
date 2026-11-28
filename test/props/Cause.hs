@@ -55,9 +55,15 @@ idCyclic =
              (Just (mkDiagnosticId "self")) (Just (SomeDiagnostic d))
   in d
 
+-- | One rendering of the marked message: once, except JSON, which carries a
+-- message twice (@message@ and @rawMessage@).
+copies :: Target -> Int
+copies TJson = 2
+copies _     = 1
+
 prop_markerAtMostOnce :: Property
 prop_markerAtMostOnce = withTests 1 . property $
-  mapM_ (\tgt -> assert (T.count marker (renderT tgt idCyclic) <= 1))
+  mapM_ (\tgt -> assert (T.count marker (renderT tgt idCyclic) <= copies tgt))
         [TGraphical, TNarratable, TJson]
 
 -- Root with a distinct-id cause: a "caused by" line must appear.

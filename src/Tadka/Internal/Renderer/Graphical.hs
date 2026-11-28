@@ -26,7 +26,8 @@ module Tadka.Internal.Renderer.Graphical
   , caretGlyph
   ) where
 
-import           Data.Char                     (isControl)
+import qualified Data.IntMap.Strict            as IM
+import qualified Data.IntSet                   as IS
 import           Data.List                     (intercalate, mapAccumL)
 import           Data.List.NonEmpty            (NonEmpty (..))
 import qualified Data.List.NonEmpty            as NE
@@ -53,7 +54,8 @@ import           Tadka.Internal.Context        (Context, LabelKind (..),
                                                 LabelState (..), Labeled (..),
                                                 SourceGroup (..), contextSourceGroups)
 import           Tadka.Internal.Highlight      (applyHighlighter, highlightLine)
-import           Tadka.Internal.Sanitize       (escapeInline)
+import           Tadka.Internal.Sanitize       (escapeInline, neutraliseLeafChar,
+                                                neutraliseSourceText)
 import           Tadka.Internal.SourceCode     (SourceCode (..))
 import           Tadka.Internal.Renderer.LinePlan (PlanEntry (..), planLines)
 import           Tadka.Internal.Renderer.Layout   (CellKind (..), assignLanes,
@@ -427,9 +429,10 @@ groupSnippetLines glyphs sev cmode hl palette tabW ctxLines gw (SourceGroup src 
       (s : ss) -> concatMap (renderEntry win) plan
         where plan   = planLines ctxLines (displayableLineCount src (s : ss)) (s : ss)
               showns = [ l | ShowLine l <- plan ]
-              win    = case showns of
-                         (w : ws) -> scLines src (foldr min w ws, foldr max w ws)
-                         []       -> []
+              -- Fetch only the lines the plan shows, as a few contiguous
+              -- windows: a plan that elides the middle of a long file must
+              -- not materialise the middle.
+              win    = IM.fromList (concat [ scLines src r | r <- lineRuns showns ])
     renderEntry _   (ElideLines _) = [railIndent <> gVellip glyphs]
     renderEntry win (ShowLine l)   = lineWithCarets win l
     lineWithCarets win l = numbered : caretsHere
@@ -552,22 +555,30 @@ docToStyledText :: ColorMode -> Doc Ann -> Text
 docToStyledText cmode =
     renderSimplyDecorated sanitizeLeaf wrap . treeForm . layoutPretty (LayoutOptions Unbounded)
   where
-    sanitizeLeaf = T.map (\c -> if c == '\n' || isControl c then ' ' else c)
+    sanitizeLeaf = T.map neutraliseLeafChar
     wrap ann inner = case cmode of
       ColorNever -> plainAnnMarker ann <> inner <> plainAnnMarker ann
       _          -> colorize cmode (toAnsiStyle ann) inner
 
--- | Replace control characters (except tab, handled by 'expandTabs') with a
--- space, so attacker-controlled source can't inject terminal escape sequences.
--- Width-preserving (every control char is width 1), so caret columns are unmoved.
+-- | Neutralise every hostile character in a source line (control characters,
+-- bidirectional formatting characters, line and paragraph separators) so
+-- attacker-controlled source can neither inject terminal escape sequences nor
+-- reorder what the reader sees. One for one, and every replacement is width 1,
+-- so caret columns are unmoved. A tab is kept: 'expandTabs' handles it.
 sanitizeLine :: Text -> Text
-sanitizeLine = T.map (\c -> if isControl c && c /= '\t' then ' ' else c)
+sanitizeLine = neutraliseSourceText
 
 -- | Text of line @n@ within a fetched window, or @""@ if absent. Total.
-lineLookup :: [(Int, Text)] -> Int -> Text
-lineLookup win n = case [ t | (m, t) <- win, m == n ] of
-  (t : _) -> t
-  []      -> ""
+lineLookup :: IM.IntMap Text -> Int -> Text
+lineLookup win n = IM.findWithDefault "" n win
+
+-- | The inclusive @(first, last)@ windows that cover exactly the given line
+-- numbers: sorted, de-duplicated, with consecutive numbers merged.
+lineRuns :: [Int] -> [(Int, Int)]
+lineRuns = foldr step [] . IS.toAscList . IS.fromList
+  where
+    step l ((a, b) : rest) | l + 1 == a = (l, b) : rest
+    step l acc                          = (l, l) : acc
 
 tshow :: Show a => a -> Text
 tshow = T.pack . show
