@@ -36,7 +36,7 @@ module Tadka.Internal.TH
   , deriveDiagnosticSum
   ) where
 
-import           Control.Monad              (forM)
+import           Control.Monad              (forM, void)
 import           Data.List                  (intercalate, nub, (\\))
 import           Data.Maybe                 (catMaybes)
 import           Data.Text                  (Text, pack, unpack)
@@ -251,7 +251,7 @@ validateSpecAgainstFields tyName fields spec = do
   -- existence check only; the actual value comes from the paired 'Q Exp',
   -- not from reading this field, so there is no type shape to check here
   -- (see 'specLabelCollectionFieldsWith').
-  mapM_ (\(n, _) -> fieldType fields n >> pure ())
+  mapM_ (\(n, _) -> void (fieldType fields n))
         (specLabelCollectionFieldsWith spec ++ specSecondaryLabelCollectionFieldsWith spec)
   mapM_ (validateRelated fields) (specRelated spec)
   mapM_ (validateCause fields) (specCause spec)

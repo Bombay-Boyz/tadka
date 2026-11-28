@@ -3,7 +3,7 @@
 HS_SOURCES := $(shell git ls-files '*.hs')
 
 
-.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table
+.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock
 
 build:
 	cabal build all
@@ -18,6 +18,13 @@ format:
 
 format-check:
 	ormolu --mode check $(HS_SOURCES)
+
+# HLint over the library code (CI runs the same command and gates on it).
+lint:
+	hlint src interop tadka-highlight/src tools
+
+haddock:
+	cabal haddock tadka --haddock-all
 
 test-golden:
 	cabal test golden --test-show-details=direct

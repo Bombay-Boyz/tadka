@@ -5,3 +5,6 @@ dist-newstyle/
 cabal.project.local
 cabal.project.local~
 tools/.ucd-cache/
+dist-newstyle/
+verify-report*.txt
+docs-output-current.txt

@@ -21,6 +21,7 @@ module Tadka.Internal.Renderer.Json
   , CauseDTO (..)
   , currentSchemaVersion
   , toDTO
+  , toDTOLimited
   , renderJson
   ) where
 
@@ -39,13 +40,14 @@ import           Prettyprinter.Render.Text (renderStrict)
 
 import           Tadka.Internal.Ann        (Ann)
 import           Tadka.Internal.Config     (CauseDetail (..), Config, configCauseDetail,
-                                            configRelatedDepth)
+                                            configRelatedDepth, configRelatedNodeLimit)
 import           Tadka.Internal.Context    (Context, LabelKind (..),
                                             LabelState (..), Labeled (..),
                                             SourceGroup (..), contextSourceGroups)
 import           Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Related    (RelatedTree (..), TerminationReason (..),
-                                            walkCauses, walkRelated)
+                                            defaultRelatedNodeLimit, walkCauses,
+                                            walkRelatedLimited)
 import           Tadka.Internal.SourceCode (SourceCode (..))
 import           Tadka.Internal.Span       (LineCol (..), resolvedStart, spanLength)
 import           Tadka.Internal.Types      (severityJsonTag, unDiagnosticCode,
@@ -54,6 +56,7 @@ import           Tadka.Internal.Types      (severityJsonTag, unDiagnosticCode,
 -- | Resolved settings for the JSON handler (populated only by @selectRenderer@).
 data JsonOptions = JsonOptions
   { joRelatedDepth :: Natural
+  , joRelatedNodeLimit :: Natural
   , joCauseDetail  :: CauseDetail
   }
   deriving (Eq, Show)
@@ -63,6 +66,7 @@ data JsonOptions = JsonOptions
 jsonOptions :: Config -> JsonOptions
 jsonOptions cfg = JsonOptions
   { joRelatedDepth = configRelatedDepth cfg
+  , joRelatedNodeLimit = configRelatedNodeLimit cfg
   , joCauseDetail  = configCauseDetail cfg
   }
 
@@ -197,16 +201,21 @@ currentSchemaVersion = 1
 -- diagnostic's causes are summaries, which keeps the output bounded (see
 -- 'causeDTO').
 toDTO :: CauseDetail -> Natural -> RelatedTree -> DiagnosticDTO
-toDTO cd depth (RelatedTree sd@(SomeDiagnostic e) children term) = DiagnosticDTO
+toDTO cd depth = toDTOLimited cd depth defaultRelatedNodeLimit
+
+-- | 'toDTO' with an explicit cap on the diagnostics visited when a full cause
+-- is expanded (see 'walkRelatedLimited').
+toDTOLimited :: CauseDetail -> Natural -> Natural -> RelatedTree -> DiagnosticDTO
+toDTOLimited cd depth nodeLimit (RelatedTree sd@(SomeDiagnostic e) children term) = DiagnosticDTO
   { dtoCode         = unDiagnosticCode <$> code e
   , dtoSeverity     = severityJsonTag (severity e)
   , dtoMessage      = docToText (message e)
   , dtoLabels       = labelsDTO (context e)
   , dtoHelp         = docToText <$> help e
   , dtoUrl          = unUrl <$> url e
-  , dtoRelated      = [ toDTO CauseSummary depth c | c <- children, not (isCycle c) ]
-  , dtoCauses       = map (causeDTO cd depth) (walkCauses depth sd)
-  , dtoTruncated    = term == DepthTruncated
+  , dtoRelated      = [ toDTOLimited CauseSummary depth nodeLimit c | c <- children, not (isCycle c) ]
+  , dtoCauses       = map (causeDTO cd depth nodeLimit) (walkCauses depth sd)
+  , dtoTruncated    = term == DepthTruncated || term == BudgetTruncated
   , dtoCycleOmitted = any isCycle children
   }
   where isCycle (RelatedTree _ _ t) = t == CycleOmitted
@@ -238,12 +247,13 @@ labelsDTO = concatMap groupLabels . contextSourceGroups
 -- change to the existing flat shape, not a new envelope wrapper: every key
 -- a consumer already reads off the root is untouched.
 renderJson :: Diagnostic e => JsonOptions -> e -> Value
-renderJson opts e = case toJSON (toDTO cd depth (walkRelated depth root)) of
+renderJson opts e = case toJSON (toDTOLimited cd depth limit (walkRelatedLimited depth limit root)) of
   Object o -> Object (KM.insert "schemaVersion" (toJSON currentSchemaVersion) o)
   v        -> v -- unreachable: DiagnosticDTO's ToJSON always produces an Object
   where
     root  = SomeDiagnostic e
     depth = joRelatedDepth opts
+    limit = joRelatedNodeLimit opts
     cd    = joCauseDetail opts
 
 -- | One entry of a diagnostic's cause chain. The chain is listed flat, in
@@ -253,10 +263,10 @@ renderJson opts e = case toJSON (toDTO cd depth (walkRelated depth root)) of
 -- earlier one. A full entry still carries its own labels, help and related
 -- diagnostics, and those related diagnostics' causes are summaries (the same
 -- rule as the text renderers, and what keeps the output bounded).
-causeDTO :: CauseDetail -> Natural -> SomeDiagnostic -> CauseDTO
-causeDTO CauseFull depth c =
-  CauseDTOFull ((toDTO CauseSummary depth (walkRelated depth c)) { dtoCauses = [] })
-causeDTO CauseSummary _ (SomeDiagnostic e) =
+causeDTO :: CauseDetail -> Natural -> Natural -> SomeDiagnostic -> CauseDTO
+causeDTO CauseFull depth nodeLimit c =
+  CauseDTOFull ((toDTOLimited CauseSummary depth nodeLimit (walkRelatedLimited depth nodeLimit c)) { dtoCauses = [] })
+causeDTO CauseSummary _ _ (SomeDiagnostic e) =
   CauseDTOSummary (unDiagnosticCode <$> code e) (docToText (message e))
 
 -- Plain-text rendering of an annotated document (annotations discarded); JSON

@@ -47,18 +47,20 @@ import           Tadka.Internal.Config         (CauseDetail (..), ColorMode (..)
                                                 configColorMode, configContextLines,
                                                 configHighlighter, configHyperlinkMode,
                                                 configPalette, configRelatedDepth,
+                                                configRelatedNodeLimit,
                                                 configTabWidth, configUnicodeMode)
 import           Tadka.Internal.Context        (Context, LabelKind (..),
                                                 LabelState (..), Labeled (..),
                                                 SourceGroup (..), contextSourceGroups)
 import           Tadka.Internal.Highlight      (applyHighlighter, highlightLine)
+import           Tadka.Internal.Sanitize       (escapeInline)
 import           Tadka.Internal.SourceCode     (SourceCode (..))
 import           Tadka.Internal.Renderer.LinePlan (PlanEntry (..), planLines)
 import           Tadka.Internal.Renderer.Layout   (CellKind (..), assignLanes,
                                                    cellAt, laneCount)
 import           Tadka.Internal.Diagnostic     (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Related        (RelatedTree (..), TerminationReason (..),
-                                                walkCauses, walkRelated)
+                                                walkCauses, walkRelatedLimited)
 import           Tadka.Internal.Span           (LineCol (..), ResolvedSpan, resolvedEnd,
                                                 resolvedStart, spanLength)
 import           Tadka.Internal.Types          (DiagnosticCode,
@@ -75,6 +77,7 @@ data GraphicalOptions = GraphicalOptions
   , goHyperlinkMode :: HyperlinkMode
   , goPalette       :: NonEmpty AnsiStyle
   , goRelatedDepth  :: Natural
+  , goRelatedNodeLimit :: Natural
   , goTabWidth      :: Int
   , goContextLines  :: Maybe Int
   , goCauseDetail   :: CauseDetail
@@ -93,6 +96,7 @@ graphicalOptions cfg = GraphicalOptions
   , goHyperlinkMode = configHyperlinkMode cfg
   , goPalette       = configPalette cfg
   , goRelatedDepth  = configRelatedDepth cfg
+  , goRelatedNodeLimit = configRelatedNodeLimit cfg
   , goTabWidth      = configTabWidth cfg
   , goContextLines  = configContextLines cfg
   , goCauseDetail   = configCauseDetail cfg
@@ -258,7 +262,7 @@ renderRoot opts sd@(SomeDiagnostic e) =
     trailer  = helpSeeLines gw (fmap (docToStyledText cmode) (help e))
                  (fmap (\u -> hyperlink (goHyperlinkMode opts) u (unUrl u)) (url e))
                  ++ causeLinesFor opts (goCauseDetail opts) cmode glyphs eqIndent sd
-                 ++ relatedForest opts glyphs gw eqIndent (walkRelated (goRelatedDepth opts) sd)
+                 ++ relatedForest opts glyphs gw eqIndent (walkRelatedOf opts sd)
     sep      = [T.replicate (gw + 1) " " <> gRail glyphs | not (null snip) && not (null trailer)]
 
 -- | The "= caused by: ..." lines for a diagnostic's own 'diagnosticCause'
@@ -300,7 +304,7 @@ causeLinesFor opts detail cmode glyphs indent sd = case detail of
         ownHelpSee = helpSeeLines ownGw (fmap (docToStyledText cmode) (help ce))
                        (fmap (\u -> hyperlink (goHyperlinkMode opts) u (unUrl u)) (url ce))
         ownRelated = relatedForest opts glyphs ownGw ownIndent
-                       (walkRelated (goRelatedDepth opts) c)
+                       (walkRelatedOf opts c)
         ownRest    = causeChain ownIndent rest
         ownSep     = [ ownIndent <> gRail glyphs
                      | not (null ownSnippet) && not (null (ownHelpSee ++ ownRelated ++ ownRest)) ]
@@ -375,8 +379,11 @@ groupSnippetLines glyphs sev cmode hl palette tabW ctxLines gw (SourceGroup src 
     railIndent = T.replicate (gw + 1) " "
     railBlank  = railIndent <> gRail glyphs
     locationLine = railIndent <> gCorner glyphs <> gDash glyphs <> " " <> locText
-    locText = maybe (scName src) posText locRs
-    posText rs = scName src
+    -- The source name is untrusted display text (a POSIX file name may
+    -- contain any byte but '/' and NUL), so it is escaped, visibly, here.
+    shownName = escapeInline (scName src)
+    locText = maybe shownName posText locRs
+    posText rs = shownName
                    <> ":" <> tshow (lcLine (resolvedStart rs))
                    <> ":" <> tshow (lcColumn (resolvedStart rs))
     locRs = case [ rs | (_, rs, Primary, _, _) <- oks ] of
@@ -414,8 +421,8 @@ groupSnippetLines glyphs sev cmode hl palette tabW ctxLines gw (SourceGroup src 
       | (lane, (_, e), k, mt) <- laneInfo, e == l, Just t <- [mt] ]
 
     body = okBlock ++ staleBlock
-    okBlock = case ([ startLineOf rs | (_, rs, _, _, _) <- oks ]
-                    ++ [ endLineOf rs | (_, rs, _, _, _) <- oks, isMulti rs ]) of
+    okBlock = case [ startLineOf rs | (_, rs, _, _, _) <- oks ]
+                    ++ [ endLineOf rs | (_, rs, _, _, _) <- oks, isMulti rs ] of
       []       -> []
       (s : ss) -> concatMap (renderEntry win) plan
         where plan   = planLines ctxLines (displayableLineCount src (s : ss)) (s : ss)
@@ -471,7 +478,13 @@ relatedForest opts glyphs _gw indent (RelatedTree parentDiag children term) =
       DepthTruncated ->
         [indent <> "= related: (" <> tshow (numRelated parentDiag)
                 <> " more related diagnostics omitted)"]
+      BudgetTruncated ->
+        [indent <> "= related: (further related diagnostics omitted)"]
       _ -> []
+
+-- | The related walk, with the configured depth and node limits.
+walkRelatedOf :: GraphicalOptions -> SomeDiagnostic -> RelatedTree
+walkRelatedOf opts = walkRelatedLimited (goRelatedDepth opts) (goRelatedNodeLimit opts)
 
 relatedChild :: GraphicalOptions -> Glyphs -> Text -> RelatedTree -> [Text]
 relatedChild opts glyphs indent node@(RelatedTree childDiag _ term) =

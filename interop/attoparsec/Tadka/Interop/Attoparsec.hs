@@ -22,4 +22,4 @@ consumedOffset orig remaining = T.length orig - T.length remaining
 
 -- | A 'Span' of the given length at the consumed offset.
 spanFromConsumed :: Text -> Text -> Int -> Either SpanBuildError Span
-spanFromConsumed orig remaining len = mkSpan (consumedOffset orig remaining) len
+spanFromConsumed orig remaining = mkSpan (consumedOffset orig remaining)

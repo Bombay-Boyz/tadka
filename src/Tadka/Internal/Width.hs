@@ -20,7 +20,7 @@ module Tadka.Internal.Width
   ) where
 
 import           Data.Array            (Array, bounds, inRange, listArray, (!))
-import           Data.Char             (ord)
+import           Data.Char             (isDigit, ord)
 import           Data.List             (sortOn)
 import qualified Data.Text.Lazy         as TL
 import qualified Data.Text.Lazy.Builder as TB
@@ -277,7 +277,7 @@ emojiPresentation c0 rest =
     basePict = isExtendedPictographic c0 || isKeycapBase c0
     isRI c   = graphemeBreakProperty c == GBRegionalIndicator
     isEmojiModifier c = c >= '\x1F3FB' && c <= '\x1F3FF'
-    isKeycapBase c    = c == '#' || c == '*' || (c >= '0' && c <= '9')
+    isKeycapBase c    = c == '#' || c == '*' || isDigit c
 
 -- Range arrays, built once from the generated ascending, coalesced lists.
 

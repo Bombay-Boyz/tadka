@@ -5,7 +5,9 @@ module Tadka.Internal.Related
   ( TerminationReason (..)
   , RelatedTree (..)
   , defaultRelatedDepth
+  , defaultRelatedNodeLimit
   , walkRelated
+  , walkRelatedLimited
   , walkCauses
   , flattenRelated
   ) where
@@ -29,6 +31,11 @@ data TerminationReason
   | CycleOmitted
     -- ^ this node's 'diagnosticId' was already on the current path; it is not
     -- descended into again. A handler renders "(cycle omitted)".
+  | BudgetTruncated
+    -- ^ the walk's total node budget ran out while this node's children were
+    -- being expanded: the children that were reached are present, the rest are
+    -- not. No count is given, because a @related@ list may be infinite. A
+    -- handler renders "(further related diagnostics omitted)".
   deriving (Eq, Show, Enum, Bounded)
 
 -- | The result of a walk: a diagnostic, its expanded children (empty when
@@ -43,25 +50,56 @@ data RelatedTree = RelatedTree
 defaultRelatedDepth :: Natural
 defaultRelatedDepth = 8
 
--- | Walk a diagnostic and its @related@ chain into a 'RelatedTree', detecting
--- cycles by 'diagnosticId' and bounding depth by the given budget. Total for
--- any input — even a structurally infinite one — because the budget is finite.
+-- | The default cap on the total number of diagnostics one walk may visit.
+--
+-- Depth alone does not bound a walk: a structure that lists @b@ related
+-- diagnostics at every level, and sets no 'diagnosticId' that would let cycle
+-- detection cut it short, has on the order of @b ^ depth@ nodes. The node
+-- limit bounds the work, and so the size of the report, whatever the shape.
+defaultRelatedNodeLimit :: Natural
+defaultRelatedNodeLimit = 500
+
+-- | 'walkRelatedLimited' with 'defaultRelatedNodeLimit'.
 walkRelated :: Natural -> SomeDiagnostic -> RelatedTree
-walkRelated limit = go limit Set.empty
+walkRelated depth = walkRelatedLimited depth defaultRelatedNodeLimit
+
+-- | Walk a diagnostic and its @related@ chain into a 'RelatedTree', detecting
+-- cycles by 'diagnosticId', bounding depth by the first budget and the total
+-- number of visited diagnostics by the second. Total for any input, even a
+-- structurally infinite one, because both budgets are finite.
+--
+-- Every visited diagnostic, including the root, a cycle marker and a depth
+-- marker, costs one unit of the node budget. A node limit of 0 is treated as
+-- 1, so the root is always present.
+walkRelatedLimited :: Natural -> Natural -> SomeDiagnostic -> RelatedTree
+walkRelatedLimited depthLimit nodeLimit root =
+  fst (go depthLimit Set.empty (max 1 nodeLimit) root)
   where
-    go :: Natural -> Set DiagnosticId -> SomeDiagnostic -> RelatedTree
-    go depth visited sd@(SomeDiagnostic e) =
+    -- @budget@ is at least 1 on entry. The result carries what is left.
+    go :: Natural -> Set DiagnosticId -> Natural -> SomeDiagnostic -> (RelatedTree, Natural)
+    go depth visited budget sd@(SomeDiagnostic e) =
       case diagnosticId e of
         Just i | i `Set.member` visited ->
-          RelatedTree sd [] CycleOmitted
+          (RelatedTree sd [] CycleOmitted, budget - 1)
         mId ->
           let visited' = maybe visited (`Set.insert` visited) mId
               kids     = related e
           in if null kids
-               then RelatedTree sd [] NotTerminated
+               then (RelatedTree sd [] NotTerminated, budget - 1)
                else if depth == 0
-                      then RelatedTree sd [] DepthTruncated
-                      else RelatedTree sd (map (go (depth - 1) visited') kids) NotTerminated
+                      then (RelatedTree sd [] DepthTruncated, budget - 1)
+                      else expand depth visited' (budget - 1) sd kids
+
+    -- Expand the children in order until they run out or the budget does.
+    expand :: Natural -> Set DiagnosticId -> Natural -> SomeDiagnostic -> [SomeDiagnostic]
+           -> (RelatedTree, Natural)
+    expand depth visited budget sd = loop budget []
+      where
+        loop b acc []         = (RelatedTree sd (reverse acc) NotTerminated, b)
+        loop 0 acc (_ : _)    = (RelatedTree sd (reverse acc) BudgetTruncated, 0)
+        loop b acc (k : ks)   =
+          let (t, b') = go (depth - 1) visited b k
+          in loop b' (t : acc) ks
 
 -- | Pre-order flatten to @(diagnostic, reason)@ pairs. Convenient for handlers
 -- that render a flat list and for tests.

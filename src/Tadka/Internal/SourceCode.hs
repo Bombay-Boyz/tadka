@@ -18,6 +18,7 @@ module Tadka.Internal.SourceCode
   , someSource
   ) where
 
+import           Data.Maybe           (fromMaybe)
 import           Data.Text            (Text)
 import qualified Data.Text            as T
 
@@ -63,9 +64,7 @@ instance SourceCode NamedSource where
                                         (drop (lo' - 1) (T.splitOn (T.singleton '\n') (sourceText ns)))))
     where
       lo' = max 1 lo
-      dropCR t = case T.stripSuffix (T.singleton '\r') t of
-        Just t' -> t'
-        Nothing -> t
+      dropCR t = fromMaybe t (T.stripSuffix (T.singleton '\r') t)
   scLocate ns off = LineCol lineNo col
     where
       prefix = T.take off (sourceText ns)

@@ -17,6 +17,7 @@ module Tadka.Internal.Renderer.Layout
   ) where
 
 import           Data.List (sortOn)
+import           Data.Maybe (fromMaybe)
 
 -- | What a lane shows at a particular line, for the span occupying it.
 data CellKind
@@ -46,9 +47,7 @@ assignLanes ivs =
       let lane = pickLane laneEnds s
       in (idx, lane) : go (setLane lane e laneEnds) rest
 
-    laneOf i assigned = case lookup i assigned of
-      Just l  -> l
-      Nothing -> 0        -- unreachable: every index is assigned
+    laneOf i assigned = fromMaybe 0 (lookup i assigned)  -- 0 is unreachable: every index is assigned
 
 -- | Lowest lane whose current occupant ends before this span starts, or a new
 -- lane (the current count) if none is free.

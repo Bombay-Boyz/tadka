@@ -15,8 +15,9 @@ import           System.Exit               (exitFailure)
 import qualified Data.Attoparsec.Text      as A
 import qualified GHC.Data.Strict            as Strict
 import           GHC.Data.FastString        (fsLit)
-import           GHC.Types.SrcLoc          (SrcSpan (..), mkRealSrcLoc, mkRealSrcSpan,
-                                            srcSpanEndCol, srcSpanEndLine, srcSpanStartCol,
+import           GHC.Types.SrcLoc          (SrcSpan (..), advanceSrcLoc, mkRealSrcLoc,
+                                            mkRealSrcSpan, srcLocCol, srcSpanEndCol,
+                                            srcSpanEndLine, srcSpanStartCol,
                                             srcSpanStartLine)
 import qualified Data.List.NonEmpty         as NE
 import           Text.Megaparsec           (Parsec, attachSourcePos, bundleErrors,
@@ -27,7 +28,11 @@ import           Text.Megaparsec.Pos       (sourceColumn, sourceLine, unPos)
 
 import           Tadka
 import           Tadka.Interop.Attoparsec  (consumedOffset)
-import           Tadka.Interop.GHC         (SrcSpanConvError (..), spanFromSrcSpan)
+import qualified Data.Text                  as T
+import           Tadka.Interop.GHC         (SrcSpanConvError (..), ghcColumnToCharIndex,
+                                            mkLineIndex, offsetFromLineCol,
+                                            offsetFromLineColIx, spanFromSrcSpan,
+                                            spanFromSrcSpanIx)
 import           Tadka.Interop.Megaparsec  (spanFromError)
 
 rightOrErr :: Show a => Either a b -> b
@@ -60,6 +65,68 @@ ghcEndAttributionCheck =
       ss  = RealSrcSpan rss Strict.Nothing
   in ( "ghc SrcSpan out-of-bounds end is attributed to the end, not the start"
      , spanFromSrcSpan src ss == Left (LineColOutOfBounds (srcSpanEndLine rss) (srcSpanEndCol rss))
+     )
+
+-- GHC advances a tab to the next tab stop (a multiple of 8, plus one), so for
+-- the source "\tx = 1" the identifier @x@ is at GHC column 9, not 2.
+ghcTabCheck :: (String, Bool)
+ghcTabCheck =
+  let src = "\tx = 1\n"
+      rss = mkRealSrcSpan (mkRealSrcLoc (fsLit "f.hs") 1 9) (mkRealSrcLoc (fsLit "f.hs") 1 10)
+      ss  = RealSrcSpan rss Strict.Nothing
+      ns  = rightOrErr (mkNamedSource "f.hs" src)
+  in ( "ghc SrcSpan on a tab-indented line resolves to the right character"
+     , case spanFromSrcSpan src ss of
+         Right sp -> resolveAt ns sp == (1, 2)
+         Left _   -> False
+     )
+
+ghcTabColumnCheck :: (String, Bool)
+ghcTabColumnCheck =
+  ( "ghc column inside a tab is not a character boundary"
+  , ghcColumnToCharIndex "\tx = 1" 1 == Just 0
+      && ghcColumnToCharIndex "\tx = 1" 2 == Nothing
+      && ghcColumnToCharIndex "\tx = 1" 8 == Nothing
+      && ghcColumnToCharIndex "\tx = 1" 9 == Just 1
+      && ghcColumnToCharIndex "ab\tc" 3 == Just 2
+      && ghcColumnToCharIndex "ab\tc" 9 == Just 3
+      && ghcColumnToCharIndex "abc" 4 == Just 3      -- one past the end
+      && ghcColumnToCharIndex "abc" 5 == Nothing
+      && ghcColumnToCharIndex "abc" 0 == Nothing
+  )
+
+-- Exhaustive over every line of up to six characters drawn from tab, letter and
+-- space: the column GHC itself computes with 'advanceSrcLoc' after consuming
+-- the first i characters must map back to exactly i.
+ghcColumnRoundTrip :: (String, Bool)
+ghcColumnRoundTrip =
+  ( "ghc advanceSrcLoc columns map back to character indices (exhaustive, <= 6 chars)"
+  , all ok (concatMap linesOfLen [0 .. 6])
+  )
+  where
+    linesOfLen :: Int -> [String]
+    linesOfLen 0 = [""]
+    linesOfLen n = [ c : cs | c <- "\ta ", cs <- linesOfLen (n - 1) ]
+    ok line =
+      let locs = scanl advanceSrcLoc (mkRealSrcLoc (fsLit "f.hs") 1 1) line
+      in and [ ghcColumnToCharIndex (T.pack line) (srcLocCol loc) == Just i
+             | (i, loc) <- zip [0 ..] locs ]
+
+-- The indexed converter agrees with the one-shot one, and a multi-line source
+-- with tabs gives the right offsets for a span that crosses lines.
+ghcIndexCheck :: (String, Bool)
+ghcIndexCheck =
+  let src = "a\n\tbc\n  \td\n"
+      ix  = mkLineIndex src
+      pos = [ (l, c) | l <- [0 .. 5], c <- [0 .. 20] ]
+      rss = mkRealSrcSpan (mkRealSrcLoc (fsLit "f.hs") 2 9) (mkRealSrcLoc (fsLit "f.hs") 3 10)
+      ss  = RealSrcSpan rss Strict.Nothing
+  in ( "ghc line index agrees with the one-shot conversion"
+     , and [ offsetFromLineColIx ix l c == offsetFromLineCol src l c | (l, c) <- pos ]
+         && offsetFromLineCol src 2 9 == Just 3            -- 'b'
+         && offsetFromLineCol src 3 9 == Just 9            -- 'd' after two spaces and a tab
+         && spanFromSrcSpanIx ix ss == spanFromSrcSpan src ss
+         && either (const False) (const True) (spanFromSrcSpanIx ix ss)
      )
 
 -- === megaparsec ============================================================
@@ -98,7 +165,7 @@ attoCheck =
 
 main :: IO ()
 main = do
-  let checks = [ghcCheck, ghcEndAttributionCheck, megaCheck, attoCheck]
+  let checks = [ghcCheck, ghcEndAttributionCheck, ghcTabCheck, ghcTabColumnCheck, ghcColumnRoundTrip, ghcIndexCheck, megaCheck, attoCheck]
   results <- mapM report checks
   unless (and results) exitFailure
   where

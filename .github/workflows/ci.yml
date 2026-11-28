@@ -1,13 +1,31 @@
 name: CI
 
-# Build + all suites, each runnable independently, across the full range of
-# GHC versions this package claims to support (tadka.cabal's `tested-with`).
+# Build and test across the full range of GHC versions this package claims to
+# support (tadka.cabal's `tested-with`), and gate everything else the project
+# promises: lint, formatting, Haddock, the source distribution, dependency
+# lower bounds, and platforms other than Linux.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CABAL_VERSION: '3.16.1.0'
+  LATEST_GHC: '9.14.1'
+  OLDEST_GHC: '9.6.7'
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # The main matrix: every supported compiler, every suite, on Linux.
+  # ---------------------------------------------------------------------------
   build-and-test:
     runs-on: ubuntu-latest
     strategy:
@@ -21,9 +39,19 @@ jobs:
         uses: haskell-actions/setup@v2
         with:
           ghc-version: ${{ matrix.ghc }}
-          cabal-version: '3.16.1.0'
+          cabal-version: ${{ env.CABAL_VERSION }}
 
-      - name: Freeze / configure
+      - name: Cache Cabal store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+            dist-newstyle
+          key: ${{ runner.os }}-ghc-${{ matrix.ghc }}-${{ hashFiles('**/*.cabal', 'cabal.project') }}
+          restore-keys: ${{ runner.os }}-ghc-${{ matrix.ghc }}-
+
+      - name: Build dependencies
         run: cabal build --only-dependencies all --flags=werror
 
       - name: Build library
@@ -51,10 +79,182 @@ jobs:
         run: cabal test interop --test-show-details=direct
 
       # Every deriveDiagnostic-generated method body must be a direct call to
-      # a shared function — no logic in the splice.
+      # a shared function: no logic in the splice.
       - name: Generated-code discipline check
         run: sh tools/check-generated.sh
 
       # Malformed deriveDiagnostic uses must fail at compile time.
       - name: Compile-fail tests
         run: sh tools/check-compile-fail.sh
+
+  # ---------------------------------------------------------------------------
+  # Lint. The library code is HLint-clean, so this is a hard gate.
+  # ---------------------------------------------------------------------------
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Cache tool installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin
+          key: lint-tools-${{ runner.os }}-${{ env.LATEST_GHC }}-hlint-3.10
+
+      - name: Install HLint
+        run: |
+          if ! command -v hlint >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/hlint" ]; then
+            cabal install hlint-3.10 --install-method=copy --installdir="$HOME/.local/bin" --overwrite-policy=always
+          fi
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: HLint
+        run: hlint src interop tadka-highlight/src tools
+
+  # ---------------------------------------------------------------------------
+  # Formatting. Reports on every run but does not block until the tree has been
+  # formatted once (`make format`); then remove `continue-on-error`.
+  # ---------------------------------------------------------------------------
+  format:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Cache tool installs
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin
+          key: format-tools-${{ runner.os }}-${{ env.LATEST_GHC }}-ormolu
+
+      - name: Install Ormolu
+        run: |
+          if [ ! -x "$HOME/.local/bin/ormolu" ]; then
+            cabal install ormolu --install-method=copy --installdir="$HOME/.local/bin" --overwrite-policy=always
+          fi
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        run: make format-check
+
+  # ---------------------------------------------------------------------------
+  # Haddock must build for the library.
+  # ---------------------------------------------------------------------------
+  haddock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Build documentation
+        run: cabal haddock tadka --haddock-all
+
+  # ---------------------------------------------------------------------------
+  # The source distribution must be valid, complete (it builds and its tests
+  # pass from the unpacked tarball alone) and free of `cabal check` findings.
+  # ---------------------------------------------------------------------------
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: cabal check
+        run: |
+          cabal check
+          (cd tadka-highlight && cabal check)
+
+      - name: Build the source distribution
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdist"
+          cabal sdist tadka --output-directory="$RUNNER_TEMP/sdist"
+          ls "$RUNNER_TEMP/sdist"
+
+      - name: Build and test from the unpacked source distribution
+        working-directory: ${{ runner.temp }}/sdist
+        run: |
+          cabal build all --enable-tests
+          cabal test golden props docs hello interop --enable-tests --test-show-details=direct
+
+  # ---------------------------------------------------------------------------
+  # Lower bounds. Every dependency's stated minimum must actually build and
+  # pass. Reports on every run; promote to a hard gate after the first green run.
+  # ---------------------------------------------------------------------------
+  lower-bounds:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.OLDEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Build and test against the oldest allowed dependencies
+        run: |
+          cabal build all --prefer-oldest --enable-tests
+          cabal test golden props docs hello interop --prefer-oldest --enable-tests --test-show-details=direct
+
+  # ---------------------------------------------------------------------------
+  # Other platforms. Terminal detection, line endings and text encodings differ
+  # on macOS and Windows; the suites that do not need a POSIX shell run there.
+  # Windows reports without blocking until it has been green once.
+  # ---------------------------------------------------------------------------
+  platforms:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            experimental: false
+          - os: windows-latest
+            experimental: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.LATEST_GHC }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+
+      - name: Build
+        run: cabal build all --flags=werror
+
+      - name: Golden tests
+        run: cabal test golden --test-show-details=direct
+
+      - name: Property tests
+        run: cabal test props --test-show-details=direct
+
+      - name: Documentation tests
+        run: cabal test docs hello --test-show-details=direct
+
+      - name: Interop tests
+        run: cabal test interop --test-show-details=direct

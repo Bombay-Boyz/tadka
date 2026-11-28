@@ -18,6 +18,7 @@ module Tadka.Internal.Config
   , withUnicodeMode
   , withHyperlinkMode
   , withRelatedDepthLimit
+  , withRelatedNodeLimit
   , withTabWidth
   , withContextLines
   , withLabelPalette
@@ -30,6 +31,7 @@ module Tadka.Internal.Config
   , configUnicodeMode
   , configHyperlinkMode
   , configRelatedDepth
+  , configRelatedNodeLimit
   , configTabWidth
   , configContextLines
   , configPalette
@@ -43,7 +45,7 @@ import           Data.Text                     (Text)
 import           Numeric.Natural               (Natural)
 import           Prettyprinter.Render.Terminal (AnsiStyle, Color (..), color)
 
-import           Tadka.Internal.Related        (defaultRelatedDepth)
+import           Tadka.Internal.Related        (defaultRelatedDepth, defaultRelatedNodeLimit)
 
 -- | The three render targets @tadka@ ships. Closed by design: a fourth,
 -- custom target is permanently out of scope.
@@ -111,6 +113,7 @@ data Config = Config
   , configUnicodeMode   :: UnicodeMode
   , configHyperlinkMode :: HyperlinkMode
   , configRelatedDepth  :: Natural
+  , configRelatedNodeLimit :: Natural   -- ^ cap on the diagnostics one @related@ walk visits (>= 1)
   , configPalette       :: NonEmpty AnsiStyle
   , configTabWidth      :: Int            -- ^ tab stop width for source rendering (>= 1)
   , configContextLines  :: Maybe Int      -- ^ 'Nothing' = contiguous range; 'Just' n = n context lines + elision
@@ -141,6 +144,7 @@ defaultConfig = Config
   , configUnicodeMode   = UnicodeAuto
   , configHyperlinkMode = HyperlinkNever
   , configRelatedDepth  = defaultRelatedDepth
+  , configRelatedNodeLimit = defaultRelatedNodeLimit
   , configPalette       = defaultPalette
   , configTabWidth      = 4
   , configContextLines  = Nothing
@@ -160,6 +164,14 @@ withHyperlinkMode m c = c { configHyperlinkMode = m }
 
 withRelatedDepthLimit :: Natural -> Config -> Config
 withRelatedDepthLimit n c = c { configRelatedDepth = n }
+
+-- | Cap the total number of related diagnostics one report visits (default
+-- 500; 0 is treated as 1). The depth limit alone does not bound a report: a
+-- diagnostic that lists several related diagnostics at every level grows
+-- exponentially with depth. When the cap is reached, the report says that
+-- further related diagnostics were omitted.
+withRelatedNodeLimit :: Natural -> Config -> Config
+withRelatedNodeLimit n c = c { configRelatedNodeLimit = n }
 
 -- | Tab stop width used when rendering source lines (tabs expand to the next
 -- multiple of this width). Values below 1 are treated as 1 by the renderer.

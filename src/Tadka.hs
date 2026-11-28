@@ -102,6 +102,7 @@ module Tadka
   , withUnicodeMode
   , withHyperlinkMode
   , withRelatedDepthLimit
+  , withRelatedNodeLimit
   , withTabWidth
   , withContextLines
   , withLabelPalette

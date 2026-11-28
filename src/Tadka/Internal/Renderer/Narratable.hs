@@ -29,15 +29,17 @@ import           Prettyprinter.Render.Util.SimpleDocTree (renderSimplyDecorated,
 import           Tadka.Internal.Ann                    (Ann (..))
 import           Tadka.Internal.Config                 (CauseDetail (..), Config,
                                                         configCauseDetail,
-                                                        configRelatedDepth)
+                                                        configRelatedDepth,
+                                                        configRelatedNodeLimit)
 import           Tadka.Internal.Context                (Context, LabelKind (..),
                                                         LabelState (..), Labeled (..),
                                                         SourceGroup (..), contextSourceGroups)
+import           Tadka.Internal.Sanitize               (escapeInline)
 import           Tadka.Internal.SourceCode             (SourceCode (..))
 import           Tadka.Internal.Diagnostic             (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Related                (RelatedTree (..),
                                                         TerminationReason (..), walkCauses,
-                                                        walkRelated)
+                                                        walkRelatedLimited)
 import           Tadka.Internal.Span                   (LineCol (..),
                                                         StaleReason (..), resolvedStart,
                                                         spanLength)
@@ -49,6 +51,7 @@ import           Tadka.Internal.Types                  (Severity, SeverityLabels
 -- @selectRenderer@).
 data NarratableOptions = NarratableOptions
   { noRelatedDepth :: Natural
+  , noRelatedNodeLimit :: Natural
   , noCauseDetail  :: CauseDetail
   }
   deriving (Eq, Show)
@@ -59,6 +62,7 @@ data NarratableOptions = NarratableOptions
 narratableOptions :: Config -> NarratableOptions
 narratableOptions cfg = NarratableOptions
   { noRelatedDepth = configRelatedDepth cfg
+  , noRelatedNodeLimit = configRelatedNodeLimit cfg
   , noCauseDetail  = configCauseDetail cfg
   }
 
@@ -88,7 +92,7 @@ renderProse opts sd@(SomeDiagnostic e) =
    : contextSentences (context e)
   ++ helpSentences (fmap docToProse (help e)) (fmap unUrl (url e))
   ++ causeSentences opts (noCauseDetail opts) (walkCauses (noRelatedDepth opts) sd)
-  ++ relatedSentences opts (walkRelated (noRelatedDepth opts) sd)
+  ++ relatedSentences opts (walkRelatedOf opts sd)
 
 -- === Header ===============================================================
 
@@ -116,14 +120,17 @@ groupSentences (SourceGroup src labels) = locationSentence ++ labelReadouts
     indexed = NE.toList labels
     oks     = [ (k, rs) | Labeled (LabelOk rs) k _ <- indexed ]
 
+    -- The source name is untrusted display text; escape it, visibly.
+    shownName = escapeInline (scName src)
+
     locRs = case [ rs | (Primary, rs) <- oks ] of
       (rs:_) -> Just rs
       []     -> case oks of ((_, rs):_) -> Just rs; _ -> Nothing
     locationSentence = case locRs of
-      Just rs -> [ "Location: " <> scName src
+      Just rs -> [ "Location: " <> shownName
                      <> ", line "   <> tshow (lcLine (resolvedStart rs))
                      <> ", column " <> tshow (lcColumn (resolvedStart rs)) <> "." ]
-      Nothing -> [ "Location: " <> scName src <> "." ]
+      Nothing -> [ "Location: " <> shownName <> "." ]
 
     labelReadouts = concatMap readout indexed
     readout (Labeled (LabelOk rs) k txt) =
@@ -177,7 +184,13 @@ relatedChild opts (RelatedTree childDiag kids term) = case term of
 truncationNote :: TerminationReason -> Int -> [Text]
 truncationNote DepthTruncated n =
   [ tshow n <> " more related diagnostic" <> plural n <> " omitted at the depth limit." ]
+truncationNote BudgetTruncated _ =
+  [ "Further related diagnostics were omitted at the size limit." ]
 truncationNote _ _ = []
+
+-- | The related walk, with the configured depth and node limits.
+walkRelatedOf :: NarratableOptions -> SomeDiagnostic -> RelatedTree
+walkRelatedOf opts = walkRelatedLimited (noRelatedDepth opts) (noRelatedNodeLimit opts)
 
 plural :: Int -> Text
 plural 1 = " was"
@@ -204,7 +217,7 @@ causeSentences opts detail cs = case detail of
          summary c
        : contextSentences (context ce)
       ++ helpSentences (fmap docToProse (help ce)) (fmap unUrl (url ce))
-      ++ relatedSentences opts (walkRelated (noRelatedDepth opts) c)
+      ++ relatedSentences opts (walkRelatedOf opts c)
 
 summaryProse :: SomeDiagnostic -> Text
 summaryProse (SomeDiagnostic e) = case code e of

@@ -1,4 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
 
 -- | The "I just want /something/ printed nicely right now" escape hatch —
 -- miette's blanket @IntoDiagnostic@ for any @std::error::Error@, its
