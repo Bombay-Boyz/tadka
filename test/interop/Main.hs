@@ -33,7 +33,7 @@ import           Tadka.Interop.GHC         (SrcSpanConvError (..), ghcColumnToCh
                                             mkLineIndex, offsetFromLineCol,
                                             offsetFromLineColIx, spanFromSrcSpan,
                                             spanFromSrcSpanIx)
-import           Tadka.Interop.Megaparsec  (spanFromError)
+import           Tadka.Interop.Megaparsec  (spanFromBundle, spanFromError)
 
 rightOrErr :: Show a => Either a b -> b
 rightOrErr = either (error . show) id
@@ -148,6 +148,19 @@ megaCheck =
              mine        = resolveAt ns sp
          in ("megaparsec offset line/col round-trips", mine == mega && mine == (2, 1))
 
+-- Megaparsec counts tokens, which for Text are code points: a multi-byte
+-- character before the error must not shift it.
+megaUnicodeCheck :: (String, Bool)
+megaUnicodeCheck =
+  let src = "日本\n🙂x"
+      ns  = rightOrErr (mkNamedSource "f.hs" src)
+      p   = string "日本" *> char '\n' *> string "🙂y" :: P Text
+  in case runParser p "f.hs" src of
+       Right _     -> ("megaparsec offsets are code points, not bytes", False)
+       Left bundle ->
+         let sp = rightOrErr (spanFromBundle 1 bundle)
+         in ("megaparsec offsets are code points, not bytes", resolveAt ns sp == (2, 1))
+
 -- === attoparsec ============================================================
 attoCheck :: (String, Bool)
 attoCheck =
@@ -165,7 +178,7 @@ attoCheck =
 
 main :: IO ()
 main = do
-  let checks = [ghcCheck, ghcEndAttributionCheck, ghcTabCheck, ghcTabColumnCheck, ghcColumnRoundTrip, ghcIndexCheck, megaCheck, attoCheck]
+  let checks = [ghcCheck, ghcEndAttributionCheck, ghcTabCheck, ghcTabColumnCheck, ghcColumnRoundTrip, ghcIndexCheck, megaCheck, megaUnicodeCheck, attoCheck]
   results <- mapM report checks
   unless (and results) exitFailure
   where

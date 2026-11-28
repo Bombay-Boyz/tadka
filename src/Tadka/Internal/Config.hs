@@ -174,13 +174,16 @@ withRelatedNodeLimit :: Natural -> Config -> Config
 withRelatedNodeLimit n c = c { configRelatedNodeLimit = n }
 
 -- | Tab stop width used when rendering source lines (tabs expand to the next
--- multiple of this width). Values below 1 are treated as 1 by the renderer.
+-- multiple of this width). The value is clamped to the range 1 to 16 when it is
+-- set, so a stored 'Config' never holds an out-of-range tab width: values
+-- below 1 become 1 and values above 16 become 16.
 withTabWidth :: Int -> Config -> Config
-withTabWidth n c = c { configTabWidth = n }
+withTabWidth n c = c { configTabWidth = max 1 (min 16 n) }
 
-
+-- | How many lines of context to show around each label. A negative count is
+-- clamped to 0 when it is set.
 withContextLines :: Int -> Config -> Config
-withContextLines n c = c { configContextLines = Just n }
+withContextLines n c = c { configContextLines = Just (max 0 n) }
 
 withLabelPalette :: NonEmpty AnsiStyle -> Config -> Config
 withLabelPalette p c = c { configPalette = p }

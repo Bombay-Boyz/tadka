@@ -12,6 +12,7 @@ module Tadka.Internal.Terminal
   , capsFromEnv
   , detectTerminalCaps
   , handleIsUnicode
+  , handleCanEncode
   , resolveColor
   , resolveUnicode
   , resolveHyperlink
@@ -23,6 +24,7 @@ import qualified Data.Text           as T
 import           System.Environment  (lookupEnv)
 import           Data.Char           (toUpper)
 import           System.Console.ANSI (hSupportsANSI)
+import           GHC.IO.Encoding     (TextEncoding (textEncodingName))
 import           System.IO           (Handle, hGetEncoding)
 
 import           Tadka.Internal.Config (ColorMode (..), Config, HyperlinkMode (..),
@@ -112,7 +114,25 @@ handleIsUnicode h = do
   menc <- hGetEncoding h
   pure $ case menc of
     Nothing  -> False
-    Just enc -> take 3 (map toUpper (show enc)) == "UTF"
+    Just enc -> take 3 (encodingName enc) == "UTF"
+
+-- | The upper-cased name of a text encoding, from the documented
+-- 'textEncodingName' field (exported by @GHC.IO.Encoding@; @System.IO@ keeps
+-- 'TextEncoding' abstract), without a @\/\/TRANSLIT@ or @\/\/IGNORE@ suffix.
+encodingName :: TextEncoding -> String
+encodingName = map toUpper . takeWhile (/= '/') . textEncodingName
+
+-- | Which characters the handle's encoding can write, for a handle that is not
+-- Unicode. Every handle can write ASCII; an ISO-8859-1 (Latin-1) handle can
+-- also write U+0080 to U+00FF. Anything else is reported as not writable, so
+-- the caller replaces it. A binary handle (no text encoding) writes nothing
+-- beyond ASCII.
+handleCanEncode :: Handle -> IO (Char -> Bool)
+handleCanEncode h = do
+  menc <- hGetEncoding h
+  pure $ case menc of
+    Just enc | encodingName enc `elem` ["ISO-8859-1", "ISO8859-1", "LATIN1"] -> (<= '\xFF')
+    _                                                                        -> (< '\x80')
 
 localeIsUtf8 :: IO Bool
 localeIsUtf8 = do

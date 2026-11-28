@@ -164,6 +164,7 @@ module Tadka
   , unUrl
   , mkUrl
   , UrlError (..)
+  , mkWebUrl
     -- * Severity
   , Severity (..)
     -- * Diagnostic identity

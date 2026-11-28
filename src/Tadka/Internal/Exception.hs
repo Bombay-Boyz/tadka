@@ -30,8 +30,11 @@ module Tadka.Internal.Exception
   , installPanicHook
   ) where
 
-import           Control.Exception       (Exception (..), SomeException, catch, fromException,
-                                          throwIO)
+import           Control.Exception       (Exception (..), SomeAsyncException (..), SomeException,
+                                          catch, fromException, throwIO)
+import           Data.IORef              (IORef, atomicModifyIORef', newIORef, readIORef)
+import           Data.Maybe              (fromMaybe)
+import           System.IO.Unsafe        (unsafePerformIO)
 import qualified Data.Text               as T
 import           System.IO               (stderr)
 import           GHC.Conc                 (getUncaughtExceptionHandler,
@@ -119,13 +122,32 @@ catchDiagnostic action handler =
 -- re-export path has moved before as GHC's @ghc-internal@ split evolves;
 -- if a future GHC version stops re-exporting it from 'GHC.Conc', the fix is
 -- a one-line import change here, not a design change.
+--
+-- Calling it again does not nest a second handler: it replaces the
+-- configuration of the one already installed, so the fallback is still the
+-- handler that was in place before the first call. An asynchronous exception
+-- (@ThreadKilled@, a @timeout@) raised while the report is being rendered is
+-- re-thrown, not swallowed into the fallback.
 installPanicHook :: Config -> IO ()
 installPanicHook cfg = do
-  fallback <- getUncaughtExceptionHandler
-  setUncaughtExceptionHandler (handler fallback)
+  previous <- atomicModifyIORef' panicHookConfig (Just cfg,)
+  case previous of
+    Just _  -> pure ()   -- already installed: only the configuration changed
+    Nothing -> do
+      fallback <- getUncaughtExceptionHandler
+      setUncaughtExceptionHandler (handler fallback)
   where
     handler :: (SomeException -> IO ()) -> SomeException -> IO ()
     handler fallback se = case fromException se of
-      Just (DiagnosticException (SomeDiagnostic e)) ->
-        reportDiagnosticTo stderr cfg e `catch` \(_ :: SomeException) -> fallback se
+      Just (DiagnosticException (SomeDiagnostic e)) -> do
+        current <- fromMaybe cfg <$> readIORef panicHookConfig
+        reportDiagnosticTo stderr current e `catch` \(rendering :: SomeException) ->
+          case fromException rendering of
+            Just (SomeAsyncException _) -> throwIO rendering
+            Nothing                     -> fallback se
       Nothing -> fallback se
+
+-- | The configuration of the installed panic hook, if one is installed.
+panicHookConfig :: IORef (Maybe Config)
+panicHookConfig = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE panicHookConfig #-}

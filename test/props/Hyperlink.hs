@@ -29,6 +29,7 @@ import qualified Hedgehog.Range              as Range
 import           Tadka
 import           Tadka.Internal.Config       (configHyperlinkMode)
 import           Tadka.Internal.Terminal     (TerminalCaps (..), resolveConfig, resolveHyperlink)
+import           Tadka.Internal.Types        (isWebUrl)
 
 group :: Group
 group = Group "OSC 8 hyperlinks"
@@ -74,6 +75,10 @@ genUrlText = Gen.element
   , "https://example.com:65535/"
   , "file:///etc/passwd"
   ]
+
+-- | Only http and https URLs become OSC 8 links; others print as plain text.
+genWebUrl :: Gen Url
+genWebUrl = Gen.filter isWebUrl genUrl
 
 genUrl :: Gen Url
 genUrl = mkUrlOrErr <$> genUrlText
@@ -177,7 +182,7 @@ prop_neverNoEsc = property $ do
 prop_alwaysWrapsUrl :: Property
 prop_alwaysWrapsUrl = property $ do
   msg <- forAll genMsg
-  u   <- forAll genUrl
+  u   <- forAll genWebUrl
   let out    = renderGfx HyperlinkAlways (HD msg (Just u))
       label  = unUrl u
       wanted = "\ESC]8;;" <> label <> "\ESC\\" <> label <> "\ESC]8;;\ESC\\"
@@ -216,6 +221,6 @@ prop_autoUnresolvedWraps = withTests 1 . property $
 prop_messageEscNeverLeaks :: Property
 prop_messageEscNeverLeaks = property $ do
   msg <- forAll genMsg
-  u   <- forAll genUrl
+  u   <- forAll genWebUrl
   let out = renderGfx HyperlinkAlways (HD msg (Just u))
   T.count (T.singleton esc) out === 4   -- introducer + terminator, for both the open and close escapes

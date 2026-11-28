@@ -28,6 +28,7 @@ module Tadka.Internal.Span
   , StaleReason (..)
   ) where
 
+import           Control.DeepSeq (NFData (..))
 import           Data.Bifunctor (first)
 
 import           Tadka.Internal.SourceCode (SourceCode (..))
@@ -48,6 +49,10 @@ data SpanF (r :: Resolution) where
 
 deriving instance Show (SpanF r)
 deriving instance Eq (SpanF r)
+
+instance NFData (SpanF r) where
+  rnf (RawSpan o l)          = rnf o `seq` rnf l
+  rnf (ResolvedSpan o l a b) = rnf o `seq` rnf l `seq` rnf a `seq` rnf b
 
 -- | An unresolved span: raw offset and length, not yet checked against a source.
 type Span = SpanF 'Unresolved

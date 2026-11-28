@@ -31,6 +31,7 @@ group = Group "Ad hoc diagnostics and the exception bridge"
   , ("catchDiagnostic leaves other exceptions alone",        once prop_otherExceptions)
   , ("Show of a DiagnosticException is the narratable text", once prop_showException)
   , ("a report to a Latin-1 handle degrades instead of failing", once prop_latin1)
+  , ("a Latin-1 handle keeps the characters it can write",   once prop_latin1Keeps)
   , ("a report to a UTF-8 handle keeps its Unicode",         once prop_utf8)
   ]
 
@@ -119,11 +120,14 @@ cjk = GD "日本語 ok" Nothing NoContext Nothing Nothing [] Nothing Nothing
 -- | Write a report to a temporary file whose handle uses the given encoding,
 -- then read the file back as raw Latin-1 characters (one per byte).
 writeReport :: (Handle -> IO ()) -> IO String
-writeReport setup = do
+writeReport = writeReportOf cjk
+
+writeReportOf :: GD -> (Handle -> IO ()) -> IO String
+writeReportOf diag setup = do
   dir <- getTemporaryDirectory
   (path, h) <- openTempFile dir "tadka-report.txt"
   setup h
-  reportDiagnosticTo h (withColorMode ColorNever defaultConfig) cjk
+  reportDiagnosticTo h (withColorMode ColorNever defaultConfig) diag
   hClose h
   contents <- withFile path ReadMode $ \r -> do
     hSetEncoding r latin1
@@ -138,6 +142,14 @@ prop_latin1 = do
   s <- liftIO (writeReport (\h -> hSetEncoding h latin1))
   assert (all isAscii s)
   assert ("??? ok" `T.isInfixOf` T.pack s)
+
+-- | A Latin-1 handle can write U+0080 to U+00FF, so those are kept; only what
+-- it cannot write is replaced.
+prop_latin1Keeps :: PropertyT IO ()
+prop_latin1Keeps = do
+  s <- liftIO (writeReportOf (GD "café 日" Nothing NoContext Nothing Nothing [] Nothing Nothing)
+                             (\h -> hSetEncoding h latin1))
+  assert ("caf\233 ?" `T.isInfixOf` T.pack s)
 
 prop_utf8 :: PropertyT IO ()
 prop_utf8 = do

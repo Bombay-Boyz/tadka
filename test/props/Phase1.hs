@@ -8,7 +8,7 @@ import           Data.Text           (Text)
 import qualified Data.Text           as T
 
 import           Hedgehog
-                   (Gen, Group (..), Property, assert, forAll, property,
+                   (Gen, Group (..), Property, assert, failure, forAll, property,
                     withTests, (===))
 import qualified Hedgehog.Gen        as Gen
 import qualified Hedgehog.Range      as Range
@@ -124,6 +124,7 @@ prop_mkUrl = property $ do
     Right u                 -> do assert valid; unUrl u === input
     Left EmptyUrl           -> T.null input === True
     Left (NotAbsoluteUri m) -> do assert (not valid); m === input
+    Left (DisallowedScheme _) -> failure   -- only mkWebUrl returns this
 
 prop_width :: Property
 prop_width = withTests 1 . property $ do

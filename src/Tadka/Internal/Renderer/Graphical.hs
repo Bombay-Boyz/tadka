@@ -67,7 +67,7 @@ import           Tadka.Internal.Span           (LineCol (..), ResolvedSpan, reso
                                                 resolvedStart, spanLength)
 import           Tadka.Internal.Types          (DiagnosticCode,
                                                 Severity (..), SeverityLabels (..),
-                                                Url, severityLabels,
+                                                Url, isWebUrl, severityLabels,
                                                 unDiagnosticCode, unLength, unUrl)
 import           Tadka.Internal.Width          (displayColumnAt, expandTabs)
 
@@ -160,7 +160,11 @@ colorize _ style t =
 -- construction rather than by runtime check.
 hyperlink :: HyperlinkMode -> Url -> Text -> Text
 hyperlink HyperlinkNever _ label  = label
-hyperlink _              u label  = oscLinkStart u <> label <> oscLinkEnd
+hyperlink _              u label
+  -- Only a web URL becomes a clickable link: a terminal that follows OSC 8
+  -- links may act on @file:@ or a custom scheme, so those print as plain text.
+  | not (isWebUrl u)              = label
+  | otherwise                     = oscLinkStart u <> label <> oscLinkEnd
 
 -- | The OSC 8 "open link" escape for a URL: empty params, the URL, then the
 -- string terminator (see 'oscStringTerminator').

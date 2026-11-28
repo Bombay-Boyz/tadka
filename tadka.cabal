@@ -54,6 +54,7 @@ common warnings
                     -Wincomplete-record-updates
                     -Wincomplete-uni-patterns
                     -Wpartial-fields
+                    -Widentities
   if flag(werror)
     ghc-options:    -Werror
 
@@ -62,6 +63,9 @@ common warnings
 -- shared-function discipline but carries NO compatibility guarantee.
 library
   import:           warnings
+  -- A declared dependency that no module imports is a defect (checked for the
+  -- library; GHC reports it only when built through cabal).
+  ghc-options:      -Wunused-packages
   hs-source-dirs:   src
   exposed-modules:  Tadka
                     -- Internal surface (no compatibility guarantee):
@@ -114,6 +118,7 @@ library
   build-depends:    base                          >=4.18   && <4.23
                   , text                          >=2.0    && <2.3
                   , array                          >=0.5    && <0.6
+                  , deepseq                        >=1.4    && <1.7
                   , bytestring                     >=0.11   && <0.13
                   , containers                     >=0.6    && <0.9
                   , network-uri                    >=2.6    && <2.7
@@ -181,6 +186,7 @@ test-suite props
                     PublicApi
                     PanicHook
                     HostileText
+                    SafeDefaults
                     Fuzz
                     InstanceLaws
                     RelatedBudget

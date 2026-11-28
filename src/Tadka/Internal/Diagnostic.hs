@@ -50,6 +50,8 @@ class Diagnostic e where
   diagnosticId _ = Nothing
   diagnosticCause _ = Nothing
 
+  {-# MINIMAL message #-}
+
 -- | An existentially-wrapped diagnostic. No @Show@ constraint: every operation
 -- a renderer performs goes through 'Diagnostic''s methods.
 data SomeDiagnostic = forall e. Diagnostic e => SomeDiagnostic e

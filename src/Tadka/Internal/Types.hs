@@ -31,6 +31,9 @@ module Tadka.Internal.Types
   , unUrl
   , mkUrl
   , UrlError (..)
+  , mkWebUrl
+  , isWebUrl
+  , urlScheme
     -- * Severity
   , Severity (..)
   , SeverityLabels (..)
@@ -45,6 +48,7 @@ module Tadka.Internal.Types
   , unsafeUrl
   ) where
 
+import           Control.DeepSeq (NFData (..))
 import           Data.Char (isAsciiLower, isDigit)
 import           Data.Maybe (isJust)
 import           Data.Text (Text)
@@ -152,7 +156,7 @@ mkNamedSource name txt
 -- | A validated diagnostic code such as @tadka::E0001@. Construct via
 -- 'mkDiagnosticCode' (or, internally only, 'unsafeDiagnosticCode').
 newtype DiagnosticCode = DiagnosticCode Text
-  deriving (Eq, Show)
+  deriving (Eq, Ord, Show)
 
 unDiagnosticCode :: DiagnosticCode -> Text
 unDiagnosticCode (DiagnosticCode t) = t
@@ -203,7 +207,7 @@ unsafeDiagnosticCode = DiagnosticCode
 -- | A validated absolute URL. Construct via 'mkUrl' (or, internally only,
 -- 'unsafeUrl').
 newtype Url = Url Text
-  deriving (Eq, Show)
+  deriving (Eq, Ord, Show)
 
 unUrl :: Url -> Text
 unUrl (Url t) = t
@@ -212,6 +216,9 @@ unUrl (Url t) = t
 data UrlError
   = EmptyUrl
   | NotAbsoluteUri Text
+  | DisallowedScheme Text
+    -- ^ 'mkWebUrl' only: the URI is absolute but its scheme is not @http@ or
+    -- @https@; carries the scheme.
   deriving (Eq, Show)
 
 -- | Build a 'Url', requiring it to parse as an absolute URI.
@@ -220,6 +227,24 @@ mkUrl t
   | T.null t                            = Left EmptyUrl
   | isJust (parseAbsoluteURI (T.unpack t)) = Right (Url t)
   | otherwise                           = Left (NotAbsoluteUri t)
+
+-- | 'mkUrl', and additionally require an @http@ or @https@ scheme. Use it for
+-- a URL taken from data you do not control: 'mkUrl' accepts any absolute URI,
+-- including @javascript:@, @file:@ and custom handler schemes, which a terminal
+-- that follows hyperlinks may act on. The graphical renderer only makes a
+-- clickable link of a web URL, whichever constructor built it.
+mkWebUrl :: Text -> Either UrlError Url
+mkWebUrl t = do
+  u <- mkUrl t
+  if isWebUrl u then Right u else Left (DisallowedScheme (urlScheme u))
+
+-- | The scheme of a URL, lower-cased, without the colon.
+urlScheme :: Url -> Text
+urlScheme (Url t) = T.toLower (T.takeWhile (/= ':') t)
+
+-- | Whether a URL has an @http@ or @https@ scheme.
+isWebUrl :: Url -> Bool
+isWebUrl u = urlScheme u `elem` ["http", "https"]
 
 -- | Internal only: wrap already-validated text with no checks.
 unsafeUrl :: Text -> Url
@@ -277,3 +302,23 @@ unDiagnosticId (DiagnosticId t) = t
 -- | Build a 'DiagnosticId'. Total: any 'Text' is a valid comparison key.
 mkDiagnosticId :: Text -> DiagnosticId
 mkDiagnosticId = DiagnosticId
+
+-- ---------------------------------------------------------------------------
+-- NFData
+-- ---------------------------------------------------------------------------
+--
+-- So a diagnostic can be forced, stored in a strict structure or sent between
+-- threads without a leak: every value type here can be evaluated to normal form.
+
+instance NFData Offset         where rnf (Offset n) = rnf n
+instance NFData Length         where rnf (Length n) = rnf n
+instance NFData LineCol        where rnf (LineCol l c) = rnf l `seq` rnf c
+instance NFData DiagnosticCode where rnf (DiagnosticCode t) = rnf t
+instance NFData Url            where rnf (Url t) = rnf t
+instance NFData DiagnosticId   where rnf (DiagnosticId t) = rnf t
+instance NFData Severity       where rnf s = s `seq` ()
+
+-- | The line index is a cache derived from the text, so only the name and the
+-- text are forced.
+instance NFData NamedSource where
+  rnf ns = rnf (sourceName ns) `seq` rnf (sourceText ns)

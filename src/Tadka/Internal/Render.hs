@@ -30,7 +30,8 @@ import           Prettyprinter.Render.Text      (renderStrict)
 import           Tadka.Internal.Ann             (Ann)
 import           Tadka.Internal.Config          (Config, Target (..), configTarget)
 import           Tadka.Internal.Diagnostic      (Diagnostic)
-import           Tadka.Internal.Terminal        (detectTerminalCaps, handleIsUnicode, noCaps,
+import           Tadka.Internal.Terminal        (detectTerminalCaps, handleCanEncode,
+                                                 handleIsUnicode, noCaps,
                                                  resolveConfig)
 import           Tadka.Internal.Renderer.Graphical
                    (GraphicalOptions, graphicalOptions, renderGraphical)
@@ -105,15 +106,17 @@ reportDiagnosticTo :: Diagnostic e => Handle -> Config -> e -> IO ()
 reportDiagnosticTo h cfg e = do
   txt <- renderDiagnosticTo h cfg e
   uni <- handleIsUnicode h
-  TIO.hPutStrLn h (if uni then txt else asciiOnly txt)
-  where
-    -- A handle that cannot encode Unicode (a C\/POSIX locale, a Latin-1
-    -- terminal, a binary handle) raises an exception on the first character
-    -- it cannot encode, possibly after part of the report was already
-    -- written. Non-ASCII characters (source text, messages) become @?@
-    -- instead; the box-drawing glyphs were already replaced by ASCII ones,
-    -- since 'detectTerminalCaps' reports such a handle as non-Unicode.
-    asciiOnly = T.map (\c -> if c < '\x80' then c else '?')
+  canEncode <- handleCanEncode h
+  TIO.hPutStrLn h (if uni then txt else T.map (\c -> if canEncode c then c else '?') txt)
+  -- A handle that cannot encode Unicode (a C\/POSIX locale, a Latin-1
+  -- terminal, a binary handle) raises an exception on the first character it
+  -- cannot encode, possibly after part of the report was already written. So
+  -- each character the handle cannot write (source text, messages) becomes @?@,
+  -- and every character it can write (ASCII, and Latin-1 on a Latin-1 handle)
+  -- is kept. A replacement is one character for one, so caret columns stay put;
+  -- an escape like @\\u{...}@ would be wider and shift them. The box-drawing
+  -- glyphs were already replaced by ASCII ones, since 'detectTerminalCaps'
+  -- reports such a handle as non-Unicode.
 
 -- | Report a diagnostic to 'stdout'. A thin specialisation of
 -- 'reportDiagnosticTo' kept for backward compatibility and as the
