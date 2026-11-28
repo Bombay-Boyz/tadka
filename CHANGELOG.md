@@ -2,6 +2,109 @@
 
 All notable changes are recorded here. 
 
+## 2.2.0.0
+
+A security and robustness release. It makes untrusted text safe to print, bounds
+the work done to report an error, fixes position handling for GHC and for large
+sources, and extends the JSON output. Behaviour changes are listed first.
+
+### Behaviour changes
+
+- **`selectRenderer` is deterministic.** A colour, Unicode or hyperlink mode
+  still set to `Auto` is now treated as off, instead of on. `selectRenderer
+  defaultConfig` no longer emits ANSI escapes into a log or a pipe.
+  `reportDiagnosticTo` and `renderDiagnosticTo` still resolve `Auto` against the
+  destination first, so they behave as before.
+- **JSON `schemaVersion` is `2`.** Labels gained `offset`, `endLine`,
+  `endColumn`, `unit` (always `"codepoint"`), `staleReason` and `rawText`;
+  diagnostics gained `rawMessage` and `rawHelp`, which keep line breaks. Existing
+  keys are unchanged. The output is described by `schema/diagnostic.schema.json`.
+  The JSON for a diagnostic whose cause is shown in full now contains that
+  cause's message twice (`message` and `rawMessage`).
+- **Only `http` and `https` URLs become clickable links.** Other schemes
+  (`file:`, `javascript:`, `mailto:`, custom handlers) are printed as text.
+  `mkUrl` still accepts any absolute URI; the new `mkWebUrl` accepts only web
+  URLs and returns the new `DisallowedScheme` error otherwise.
+- **`UrlError` has a new constructor, `DisallowedScheme`.** Code that matches on
+  `UrlError` exhaustively needs a new case.
+- **`withTabWidth` clamps to 1 to 16 and `withContextLines` to at least 0** when
+  the value is set, so a stored `Config` is always in range.
+- **A hostile character in source text is shown as U+FFFD**, where a control
+  character used to become a space. Bidirectional formatting characters and line
+  and paragraph separators are treated the same way.
+- **`NamedSource` has a hand-written `Show`** that prints the name only.
+- **Terminal detection** now follows the common conventions: `NO_COLOR` counts
+  only when non-empty, `FORCE_COLOR` is honoured, `CLICOLOR=0` turns colour off
+  unless forced, `TERM=dumb` and Windows consoles are detected through
+  `ansi-terminal`.
+- **The megaparsec adapter** requires a stream whose token is `Char` (`Text`,
+  `String`). For a stream with another token type the offset is not a code-point
+  offset, and the type now says so.
+
+### Security
+
+- A source file name is untrusted display text. It is now escaped visibly
+  (`<U+001B>`) in the graphical and narratable output; a name containing an
+  escape sequence used to be written to the terminal as it was.
+- Bidirectional formatting characters (the "Trojan Source" attack,
+  CVE-2021-42574) and U+2028 and U+2029 are neutralised in source snippets,
+  messages, help and labels.
+- Walking `related` diagnostics is bounded by a total node count (default 500,
+  `withRelatedNodeLimit`) as well as by depth. A diagnostic with several related
+  diagnostics at every level and no `diagnosticId` used to take exponential time
+  and memory to report. The report now says that further related diagnostics
+  were omitted, and the JSON sets `truncated`.
+
+### Fixed
+
+- **GHC adapter and tabs.** A GHC column on a line that contains a tab counts
+  from the next tab stop; the adapter treated it as a character count, so
+  spans on tab-indented lines were shifted or rejected. It now follows GHC's rule
+  exactly (checked against GHC's own `advanceSrcLoc`).
+- **Reporting against a large source was quadratic.** Each label rescanned the
+  whole source, and rendering fetched every line between the first and the last
+  label. A source now builds a line index once, and only the lines shown are
+  fetched. A diagnostic with 1,000 labels on an 800,000-line source went from
+  171 s to about 2 s on the benchmark in `bench/`.
+- An uncaught-exception hook installed twice no longer nests; an asynchronous
+  exception raised while a report is being rendered is re-thrown.
+- A Latin-1 handle keeps the characters it can write (U+0080 to U+00FF) instead
+  of replacing them with `?`.
+- The width-table generator verifies its downloads against recorded SHA-256
+  digests, refuses implausibly small data, and has a `--check` mode.
+
+### Added
+
+- `withRelatedNodeLimit`, `mkWebUrl`.
+- `Diagnostic` instances for `SomeDiagnostic` and `DiagnosticException`, so a
+  value returned by `catchDiagnostic` can be reported directly.
+- `Ord` for `DiagnosticCode` and `Url`; `NFData` for the value types; `{-# MINIMAL
+  message #-}` on `Diagnostic`.
+- Adapters: `spanFromBundle` (megaparsec), `consumedOffsetWith` (attoparsec),
+  `mkLineIndex`, `spanFromSrcSpanIx` and `ghcColumnToCharIndex` (GHC).
+- A published JSON Schema, `SECURITY.md`, `docs/RELEASING.md`, and a scaling
+  benchmark (`cabal bench`) that gates the cost of reporting against source size.
+
+### Project
+
+- CI now gates HLint, Haddock (and Haddock coverage of the public module), the
+  source distribution (built and tested from the unpacked tarball), macOS, the
+  JSON Schema, the scaling benchmark and, weekly, the Unicode table. Formatting,
+  lower dependency bounds and Windows report without blocking until they have
+  been green.
+- Test modules are named for what they test instead of for a development phase,
+  and development-process references were removed from comments.
+- Build output and review artefacts that had been committed were removed.
+
+### Not in this release
+
+These need a major release and are planned for 3.0: carrying `Ann` through the
+graphical renderer as real document annotations (so `render` can return styled
+output without baked-in escape codes), moving the `Tadka.Internal.*` modules into
+an internal sub-library, and making the `deriveDiagnostic` record constructor
+abstract. The Unicode tables are still generated from UCD 15.1.0; moving them to
+a newer version needs `tools/gen-width-table.hs --record` run with network access.
+
 ## 2.1.0.0
 
 This release changes the licence, adds several features, fixes several bugs,

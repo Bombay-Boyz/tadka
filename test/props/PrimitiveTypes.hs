@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase 1 properties: primitive types, smart constructors, width lookups.
-module Phase1 (group) where
+-- | Properties: primitive types, smart constructors, width lookups.
+module PrimitiveTypes (group) where
 
 import           Data.Char           (isAsciiLower, isDigit)
 import           Data.Text           (Text)
@@ -21,7 +21,7 @@ import           Tadka.Internal.Width
                     isExtendedPictographic, textWidth)
 
 group :: Group
-group = Group "Phase 1 - primitive types & width"
+group = Group "primitive types & width"
   [ ("mkOffset rejects exactly negatives",                  prop_mkOffset)
   , ("mkLength rejects exactly negatives",                  prop_mkLength)
   , ("mkNamedSource: empty name rejected; else round-trip", prop_mkNamedSource)

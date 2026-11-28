@@ -1,6 +1,7 @@
 
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "$0")/.."   # run from the repository root, wherever this is called from
 
 VERSIONS=(
   9.6.7

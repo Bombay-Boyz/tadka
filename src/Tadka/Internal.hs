@@ -1,5 +1,5 @@
 -- | Plain, exported, independently-testable functions that both the derive
--- macro ("Tadka.Internal.TH", Phase 8) and hand-written 'Tadka.Diagnostic'
+-- macro ("Tadka.Internal.TH") and hand-written 'Tadka.Diagnostic'
 -- instances call.
 --
 -- __The @deriveDiagnostic@ discipline.__ Every method body the

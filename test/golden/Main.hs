@@ -70,7 +70,7 @@ renderNarr (SomeDiagnostic e) = case selectRenderer narrCfg of
   _                             -> "<<not narratable>>"
 
 -- JSON fixtures render at depth 1 too, then serialize with a deterministic
--- ordered pretty-printer matching the vision's canonical layout.
+-- ordered pretty-printer matching the canonical layout.
 jsonCfg :: Config
 jsonCfg = withRelatedDepthLimit 1 (withTarget TJson defaultConfig)
 

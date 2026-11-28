@@ -1,9 +1,9 @@
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase 4 properties: the one path from Config to a renderer. The exit
+-- | Properties: the one path from Config to a renderer. The exit
 -- criterion is that an explicit `withTarget` is never overridden by detection.
-module Phase4 (group) where
+module ConfigDispatch (group) where
 
 import           Data.Aeson         (Value (Object))
 import           Data.Text          (Text)
@@ -18,7 +18,7 @@ import qualified Hedgehog.Gen       as Gen
 import           Tadka
 
 group :: Group
-group = Group "Phase 4 - renderer/config scaffolding"
+group = Group "renderer/config scaffolding"
   [ ("withTarget override is honoured by selectRenderer", prop_targetOverride)
   , ("override survives other setters",                   prop_overrideSurvivesSetters)
   , ("no explicit target defaults to graphical",          prop_defaultTarget)

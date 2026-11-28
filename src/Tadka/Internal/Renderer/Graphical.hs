@@ -3,7 +3,7 @@
 
 -- | Graphical report handler: header, gutter/snippet
 -- layout with Unicode-width-correct carets, per-label underline cycling, stale
--- labels, help/see lines, and related-chain nesting via the shared Phase 3 walk.
+-- labels, help/see lines, and related-chain nesting via the shared related walk.
 --
 -- The layout is built as explicit 'Text' lines (for exact column control) then
 -- wrapped in 'pretty'. Under 'ColorNever' each label's underline uses a
@@ -327,7 +327,7 @@ headerLine cmode sev mcode msg =
 -- === Snippet ==============================================================
 
 -- Width of the line-number gutter: enough for the largest displayed line
--- number across every source group (Phase 12: one shared width keeps the
+-- number across every source group (one shared width keeps the
 -- gutter, and everything indented to it -- help/see/related lines -- aligned
 -- across a multi-file report), or 1 when there are no resolved labels
 -- anywhere. A one-group context yields exactly the width it always did.
@@ -341,7 +341,7 @@ gutterWidth ctx = length (show (foldr max 1 (concatMap okEndLines (contextSource
 -- group, in group order, separated by a lone rail line -- the same
 -- separator convention 'relatedChild' already uses between a nested
 -- diagnostic's own snippet and its related forest. A one-group context (the
--- only shape v1 ever produced before Phase 12) yields exactly the single
+-- only shape v1 ever produced before multi-source contexts) yields exactly the single
 -- block 'groupSnippetLines' always produced, with no separator: this is a
 -- strict generalisation, not a different rendering for the case that already
 -- worked.
@@ -530,7 +530,7 @@ withDiag (SomeDiagnostic e) f = f e
 -- === Small helpers ========================================================
 
 -- | ANSI style for each semantic annotation, interpreted at the graphical
--- handler's boundary (Ann.hs's own promised "toAnsiStyle in Phase 5").
+-- handler's boundary, the one place 'Ann' becomes terminal styling.
 toAnsiStyle :: Ann -> AnsiStyle
 toAnsiStyle AnnCode     = Term.italicized
 toAnsiStyle AnnKeyword  = Term.bold

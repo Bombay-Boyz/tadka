@@ -60,7 +60,7 @@ data ColorMode = ColorAuto | ColorAlways | ColorNever
 data UnicodeMode = UnicodeAuto | UnicodeAlways | UnicodeAscii
   deriving (Eq, Show, Enum, Bounded)
 
--- | When to wrap displayed URLs (currently just the @= see:@ line, vision §7)
+-- | When to wrap displayed URLs (currently just the @= see:@ line)
 -- in an OSC 8 terminal hyperlink escape, so a supporting terminal renders them
 -- as clickable text instead of plain text a user must select and open by hand.
 data HyperlinkMode = HyperlinkAuto | HyperlinkAlways | HyperlinkNever
@@ -125,7 +125,7 @@ data Config = Config
 
 -- | The default six-colour underline palette, distinguishable
 -- under light and dark themes; degrades to distinct underline characters under
--- 'ColorNever' (handled by the graphical handler in Phase 5).
+-- 'ColorNever' (handled by the graphical handler).
 defaultPalette :: NonEmpty AnsiStyle
 defaultPalette =
   color Red :| [color Green, color Yellow, color Blue, color Magenta, color Cyan]
@@ -153,15 +153,23 @@ defaultConfig = Config
   , configHighlighter   = Nothing
   }
 
+-- | Choose when to use colour: always, never, or follow the destination
+-- ('ColorAuto', resolved when reporting to a handle).
 withColorMode :: ColorMode -> Config -> Config
 withColorMode m c = c { configColorMode = m }
 
+-- | Choose between Unicode box-drawing glyphs and plain ASCII ones, or follow the
+-- destination.
 withUnicodeMode :: UnicodeMode -> Config -> Config
 withUnicodeMode m c = c { configUnicodeMode = m }
 
+-- | Choose whether a diagnostic's URL becomes a clickable terminal link. Only
+-- @http@ and @https@ URLs ever do; others are printed as text.
 withHyperlinkMode :: HyperlinkMode -> Config -> Config
 withHyperlinkMode m c = c { configHyperlinkMode = m }
 
+-- | Limit how deep the report follows @related@ diagnostics (default 8). Deeper
+-- ones are summarised as truncated. See also 'withRelatedNodeLimit'.
 withRelatedDepthLimit :: Natural -> Config -> Config
 withRelatedDepthLimit n c = c { configRelatedDepth = n }
 
@@ -185,6 +193,7 @@ withTabWidth n c = c { configTabWidth = max 1 (min 16 n) }
 withContextLines :: Int -> Config -> Config
 withContextLines n c = c { configContextLines = Just (max 0 n) }
 
+-- | Set the styles that successive labels cycle through when colour is on.
 withLabelPalette :: NonEmpty AnsiStyle -> Config -> Config
 withLabelPalette p c = c { configPalette = p }
 

@@ -1,4 +1,4 @@
--- | Phase III of the snippet-renderer rework: the pure core of multi-line span
+-- | The pure core of multi-line span
 -- rendering — assigning each multi-line span a /lane/ (a column in the connector
 -- gutter) so that spans sharing any line never collide, and deciding what each
 -- lane shows on a given line.

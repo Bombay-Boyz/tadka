@@ -213,11 +213,12 @@ Start from `defaultConfig` and apply `with...` functions.
 
 | Setting | Function | Default |
 |---|---|---|
-| Colour | `withColorMode` (`ColorAuto`, `ColorAlways`, `ColorNever`) | `ColorAuto`: on when the destination is a terminal |
+| Colour | `withColorMode` (`ColorAuto`, `ColorAlways`, `ColorNever`) | `ColorAuto`: on when the destination is an ANSI terminal, subject to the environment variables below |
 | Unicode box drawing | `withUnicodeMode` | `UnicodeAuto`: on when the locale and the destination are UTF-8 |
-| Clickable links | `withHyperlinkMode` | `HyperlinkNever`: terminals give no reliable way to ask |
+| Clickable links | `withHyperlinkMode` | `HyperlinkNever`: terminals give no reliable way to ask. Only `http` and `https` URLs ever become links |
 | Related and cause depth | `withRelatedDepthLimit` | 8 |
-| Tab width | `withTabWidth` | 4 |
+| Related diagnostics visited in total | `withRelatedNodeLimit` | 500 |
+| Tab width | `withTabWidth` | 4 (clamped to 1 to 16) |
 | Context lines | `withContextLines` | unset: the lines from the first to the last label |
 | Label colours | `withLabelPalette` | built-in palette |
 | Output format | `withTarget` | graphical |
@@ -233,7 +234,18 @@ labelled line and elides the gaps between them.
 `Handle`, such as `stderr`, and `renderDiagnosticTo` returns the report as
 `Text`. Colour and Unicode are detected for the handle being written to, and
 text that a handle's encoding cannot represent becomes `?` instead of raising an
-exception.
+exception (a Latin-1 handle keeps the characters Latin-1 can write).
+
+Detection follows the usual conventions. `NO_COLOR` (when non-empty) turns colour
+off; `CLICOLOR_FORCE` or `FORCE_COLOR` (other than empty, `0` or `false`) turn it
+on; `CLICOLOR=0` turns it off unless forced; `TERM=dumb` and a handle that is not
+a terminal turn it off. `NO_HYPERLINK` and `FORCE_HYPERLINK` do the same for
+links.
+
+The pure `selectRenderer` cannot look at a terminal, so any mode still set to
+`Auto` is treated as off there: it never emits an escape sequence into a log or
+a pipe. Use `reportDiagnosticTo` or `renderDiagnosticTo` to have `Auto` follow a
+destination.
 
 ## Highlighting source snippets
 
@@ -391,11 +403,13 @@ instance and use the span in it.
 
 | Sub-library | Functions |
 |---|---|
-| `tadka:interop-megaparsec` | `spanFromError` |
-| `tadka:interop-attoparsec` | `consumedOffset`, `spanFromConsumed` |
-| `tadka:interop-ghc` | `spanFromSrcSpan`, `offsetFromLineCol` |
+| `tadka:interop-megaparsec` | `spanFromError`, `spanFromBundle` (`Text` and `String` streams only: megaparsec counts tokens) |
+| `tadka:interop-attoparsec` | `consumedOffset`, `consumedOffsetWith`, `spanFromConsumed` (`Data.Attoparsec.Text` only) |
+| `tadka:interop-ghc` | `spanFromSrcSpan`, `offsetFromLineCol`, and `mkLineIndex` with `spanFromSrcSpanIx` to convert many spans against one source |
 
-The core package does not depend on any of these parsers.
+The core package does not depend on any of these parsers. The GHC adapter
+follows GHC's own column rule, in which a tab advances to the next multiple of 8
+plus one, so spans on tab-indented lines resolve to the right characters.
 
 ## Text, columns, and width
 
@@ -404,6 +418,18 @@ width: tabs are expanded, combining marks add no width, East Asian wide
 characters take two columns, and emoji sequences (flags, skin tones, ZWJ
 sequences, keycaps) take two columns as one character, while symbols such as
 (c), (R), and TM that terminals draw in one cell stay one column.
+
+## Untrusted input
+
+Source text, file names and messages can come from anywhere, so none of them can
+reach a terminal as a control sequence. Control characters, the bidirectional
+formatting characters behind the "Trojan Source" attack, and line and paragraph
+separators in source text and messages are replaced; a hostile file name is shown
+escaped as `<U+001B>`, not dropped. Only `http` and `https` URLs become clickable
+links (`mkWebUrl` accepts nothing else), and the walk over `related` diagnostics
+is bounded by a node budget as well as a depth, so a cyclic structure cannot
+exhaust memory while an error is being reported. To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
 ## Stability and support
 

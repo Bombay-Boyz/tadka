@@ -1,7 +1,7 @@
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase III end-to-end: rendering multi-line spans. The invariant proved here
+-- | End-to-end: rendering multi-line spans. The invariant proved here
 -- ties the pure lane engine to actual output — every multi-line span draws
 -- exactly one opening corner and one closing corner (every opened lane closes),
 -- regardless of how lanes overlap.
@@ -21,7 +21,7 @@ import           Tadka
 import           Tadka.Internal             (buildContext)
 
 group :: Group
-group = Group "Multi-line rendering (Phase III)"
+group = Group "Multi-line rendering"
   [ ("every multi-line span opens and closes once", prop_balanced)
   , ("a multi-line label's text is shown",          prop_labelShown)
   ]

@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Shared Hedgehog generators for arbitrary diagnostics, used by the Phase 5
--- and Phase 6 totality smoke checks so both exercise the same fuel-bounded set.
+-- | Shared Hedgehog generators for arbitrary diagnostics, used by the GraphicalSpec
+-- and NarratableSpec totality smoke checks so both exercise the same fuel-bounded set.
 module GenDiag
   ( GD (..)
   , genGD

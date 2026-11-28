@@ -33,9 +33,14 @@ import           Tadka.Internal.Span
 import           Tadka.Internal.SourceCode (SomeSource, SourceCode, someSource)
 
 
+-- | Whether a label marks the main location of a diagnostic ('Primary') or
+-- supporting context for it ('Secondary').
 data LabelKind = Primary | Secondary
   deriving (Eq, Show, Enum, Bounded, Ord)
 
+-- | A span (or its resolution state) with its kind and optional text. The
+-- label count and order of a 'Context' always equal those of the labels it was
+-- built from: a label that cannot be resolved stays, marked stale.
 data Labeled a = Labeled
   { labelSpan :: a
   , labelKind :: LabelKind
@@ -54,6 +59,8 @@ data LabelState
   deriving (Eq, Show)
 
 
+-- | The labels that refer to one source: the source, and its labels in the order
+-- they were given.
 data SourceGroup = SourceGroup
   { sgSource :: SomeSource
   , sgLabels :: NonEmpty (Labeled LabelState)
@@ -61,6 +68,9 @@ data SourceGroup = SourceGroup
   deriving (Show)
 
 
+-- | The source-anchored part of a diagnostic: either nothing ('NoContext') or one
+-- or more sources, each with its labels ('HasLabels'). Build with 'mkContext',
+-- 'mkContextDegrading' or the multi-source variants rather than by hand.
 data Context
   = NoContext
   | HasLabels (NonEmpty SourceGroup)
@@ -105,6 +115,10 @@ mkContextMulti groups = HasLabels <$> traverse resolveGroup groups
       fmap (\rs -> Labeled (LabelOk rs) k txt) (resolveSpan src sp)
 
 
+-- | 'mkContextDegrading' for labels in several sources. Group order, and the
+-- order of labels within each group, are preserved; a label that cannot be
+-- resolved is kept, marked stale. A single-source context is exactly the
+-- one-group case.
 mkContextMultiDegrading :: SourceCode s => NonEmpty (s, NonEmpty (Labeled Span)) -> Context
 mkContextMultiDegrading = HasLabels . fmap resolveGroup
   where
@@ -157,6 +171,9 @@ buildContextWith src (x : xs) = mkContextDegrading src (fmap toLabeled (x :| xs)
     toLabeled (sp, k, txt) = Labeled sp k txt
 
 
+-- | 'buildContext' for several sources: build a multi-source 'Context' from
+-- plain (span, kind, text) triples per source. Groups with no labels are
+-- dropped; with none left the result is 'NoContext'.
 buildContextMulti :: SourceCode s => NonEmpty (s, [(Span, LabelKind, Maybe (Doc Ann))]) -> Context
 buildContextMulti groups =
   maybe NoContext mkContextMultiDegrading

@@ -22,7 +22,7 @@
 #endif
 
 
-module Phase13 (group) where
+module DeriveSum (group) where
 
 import qualified Data.Aeson                 as A
 import           Data.Text                  (Text)
@@ -155,7 +155,7 @@ uvD = UndefinedVar srcV spanY "y" [spanX] [SomeDiagnostic priorD] (Just (SomeDia
 uvM :: CompileErrorManual
 uvM = UndefinedVarM srcV spanY "y" [spanX] [SomeDiagnostic priorM] (Just (SomeDiagnostic priorM)) "uv-1"
 
--- === Renderers (identical to Phase 8's) =====================================
+-- === Renderers (identical to DeriveSpec's) =====================================
 
 gfx :: Diagnostic e => e -> Text
 gfx e = case selectRenderer (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
@@ -193,7 +193,7 @@ prop_undefinedVar = withTests 1 . property $ do
   jsn uvD === jsn uvM
 
 group :: Group
-group = Group "Phase 13 - deriveDiagnosticSum (derived == manual, per constructor)"
+group = Group "deriveDiagnosticSum (derived == manual, per constructor)"
   [ ("ParseFailure: full property", prop_parseFailure)
   , ("TypeMismatch: full property", prop_typeMismatch)
   , ("UndefinedVar (secondary collection + related + cause): full property", prop_undefinedVar)

@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase I — the pluggable 'SourceCode' seam. The canonical 'NamedSource'
+-- | the pluggable 'SourceCode' seam. The canonical 'NamedSource'
 -- instance is total and its windowed reads agree, by definition, with a filter
 -- of the full line enumeration.
 module Source (group) where
@@ -17,7 +17,7 @@ import           Tadka                      (NamedSource, mkNamedSource, sourceN
 import           Tadka.Internal.SourceCode  (SourceCode (..))
 
 group :: Group
-group = Group "SourceCode (Phase I)"
+group = Group "SourceCode"
   [ ("scName is the source name",            prop_name)
   , ("scLines (1, huge) enumerates all lines", prop_full)
   , ("scLines window == filtered enumeration", prop_window)

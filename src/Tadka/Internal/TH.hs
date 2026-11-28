@@ -145,15 +145,19 @@ newtype SpecEntry = SpecEntry (DiagnosticSpec -> DiagnosticSpec)
 diagnosticSpec :: [SpecEntry] -> DiagnosticSpec
 diagnosticSpec = foldl (\s (SpecEntry f) -> f s) defaultSpec
 
+-- | Set the diagnostic code (validated when the instance is generated).
 diagCode :: Text -> SpecEntry
 diagCode t = SpecEntry (\s -> s { specCode = Just t })
 
+-- | Set the severity.
 diagSeverity :: Severity -> SpecEntry
 diagSeverity sev = SpecEntry (\s -> s { specSeverity = sev })
 
+-- | Set the help text.
 diagHelp :: Text -> SpecEntry
 diagHelp t = SpecEntry (\s -> s { specHelp = Just t })
 
+-- | Set the documentation URL (validated when the instance is generated).
 diagUrl :: Text -> SpecEntry
 diagUrl t = SpecEntry (\s -> s { specUrl = Just t })
 
@@ -165,17 +169,21 @@ diagUrl t = SpecEntry (\s -> s { specUrl = Just t })
 diagSource :: Name -> SpecEntry
 diagSource n = SpecEntry (\s -> s { specSourceField = Just n })
 
+-- | Add a primary label on a span field, with its text.
 diagLabel :: Name -> Text -> SpecEntry
 diagLabel n t = SpecEntry (\s -> s { specLabelFields = specLabelFields s ++ [(n, t)] })
 
+-- | Add a secondary label on a span field, with its text.
 diagSecondaryLabel :: Name -> Text -> SpecEntry
 diagSecondaryLabel n t =
   SpecEntry (\s -> s { specSecondaryLabelFields = specSecondaryLabelFields s ++ [(n, t)] })
 
+-- | Add primary labels for every span in a list field, all with the same text.
 diagLabelCollection :: Name -> Text -> SpecEntry
 diagLabelCollection n t =
   SpecEntry (\s -> s { specLabelCollectionFields = specLabelCollectionFields s ++ [(n, t)] })
 
+-- | Add secondary labels for every span in a list field, all with the same text.
 diagSecondaryLabelCollection :: Name -> Text -> SpecEntry
 diagSecondaryLabelCollection n t = SpecEntry
   (\s -> s { specSecondaryLabelCollectionFields = specSecondaryLabelCollectionFields s ++ [(n, t)] })
@@ -191,12 +199,15 @@ diagSecondaryLabelCollectionWith n qe = SpecEntry
   (\s -> s { specSecondaryLabelCollectionFieldsWith =
                specSecondaryLabelCollectionFieldsWith s ++ [(n, qe)] })
 
+-- | Name the field that holds the related diagnostics.
 diagRelated :: Name -> SpecEntry
 diagRelated n = SpecEntry (\s -> s { specRelated = Just n })
 
+-- | Name the field that holds the underlying cause.
 diagCause :: Name -> SpecEntry
 diagCause n = SpecEntry (\s -> s { specCause = Just n })
 
+-- | Name the field that holds the diagnostic identity used for cycle detection.
 diagId :: Name -> SpecEntry
 diagId n = SpecEntry (\s -> s { specId = Just n })
 
@@ -288,7 +299,7 @@ type DiagnosticSumSpec = [(Name, DiagnosticSpec)]
 -- 'deriveDiagnostic''s own generators use -- so a sum-type instance and
 -- 'deriveDiagnostic' on each variant standing alone produce, per arm,
 -- expressions built the identical way (proven in
--- @test/props/Phase13.hs@ the same way Phase 8 proves it for the
+-- @test/props/DeriveSum.hs@ the same way DeriveSpec proves it for the
 -- single-constructor path).
 deriveDiagnosticSum :: DiagnosticSumSpec -> Name -> Q [Dec]
 deriveDiagnosticSum sumSpec tyName = do

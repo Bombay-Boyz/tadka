@@ -1,5 +1,5 @@
 #!/bin/sh
-# Phase 8 exit criterion: each bad deriveDiagnostic use must FAIL to compile
+# Check: each bad deriveDiagnostic use must FAIL to compile
 # (a compile error at the splice site, not a runtime failure).
 set -e
 

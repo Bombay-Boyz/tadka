@@ -2,9 +2,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
--- | Phase 6 properties: prose-marker interpretation of 'Ann', and a totality
+-- | Properties: prose-marker interpretation of 'Ann', and a totality
 -- smoke check for the narratable handler over the shared generated set.
-module Phase6 (group) where
+module NarratableSpec (group) where
 
 import           Control.Exception          (SomeException, evaluate, try)
 import           Control.Monad.IO.Class      (liftIO)
@@ -20,7 +20,7 @@ import           GenDiag                     (genGD, selfJust, selfNothing)
 import           Tadka
 
 group :: Group
-group = Group "Phase 6 - narratable handler"
+group = Group "narratable handler"
   [ ("AnnCode renders quoted in prose",            prop_annCodeQuoted)
   , ("narratable render is total (fuelled)",       prop_totality)
   , ("narratable render is total (pathological)",  prop_totalityCycles)

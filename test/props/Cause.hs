@@ -7,7 +7,7 @@
 -- cycle-safe exactly like @related@. A cause that loops back by 'diagnosticId'
 -- is cut (its marker renders at most once); an id-less loop is bounded by the
 -- depth budget. Generated cause chains are additionally covered by the
--- render-totality property in the Phase 11 group (genGD now emits causes).
+-- render-totality property in the RenderTotality group (genGD now emits causes).
 module Cause (group) where
 
 import           Control.Exception          (SomeException, evaluate, try)

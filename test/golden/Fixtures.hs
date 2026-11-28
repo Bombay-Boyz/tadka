@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 
--- | Concrete diagnostics for the graphical golden fixtures (spec Phase 5).
+-- | Concrete diagnostics for the graphical golden fixtures.
 -- Offsets are computed from prefix lengths so the labelled spans are exact.
 module Fixtures
   ( fixtures
@@ -54,7 +54,7 @@ label t = Just (pretty t)
 src1 :: NamedSource
 src1 = rightOrErr (mkNamedSource "example.hs" "line1\nline2\nlet x = foo + 1\n")
 
--- A span that crosses lines, to exercise the connector lanes (Phase III).
+-- A span that crosses lines, to exercise the connector lanes.
 multiLine :: Fix
 multiLine = Fix
   { fMsg  = "unterminated function call"
@@ -165,7 +165,7 @@ cyc =
             }
   in d
 
--- 5. Cross-file (Phase 12) -----------------------------------------------
+-- 5. Cross-file -----------------------------------------------
 -- Two sources, each contributing one label: the shape a real "this import
 -- disagrees with that definition" diagnostic takes once a Context can span
 -- more than one file. Exercises all three renderers via the shared fixture
@@ -250,7 +250,7 @@ narratableFixtures =
   ]
 
 -- JSON fixtures (rendered at depth limit 1 by the runner): single (matches the
--- vision example), cycle (cycleOmitted flag), truncated (nested truncated flag).
+-- documented example), cycle (cycleOmitted flag), truncated (nested truncated flag).
 contextFixtures :: [(String, SomeDiagnostic)]
 contextFixtures =
   [ ("context-elision", SomeDiagnostic farApart) ]

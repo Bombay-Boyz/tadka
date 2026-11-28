@@ -1,13 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TupleSections #-}
 
--- | Phase 12 properties: multi-source 'Context' construction. The crux is the
--- same as Phase 2's, extended pointwise across sources: 'mkContextMultiDegrading'
+-- | Properties: multi-source 'Context' construction. The crux is the
+-- same as the single-source one, extended pointwise across sources: 'mkContextMultiDegrading'
 -- never changes a group's label count or order, group order itself is never
 -- changed, and every single-source function is exactly the one-group special
 -- case of its multi-source counterpart -- never a second, divergent
 -- implementation.
-module Phase12 (group) where
+module MultiSource (group) where
 
 import           Data.Either        (isLeft)
 import           Data.List.NonEmpty (NonEmpty (..), (<|))
@@ -25,7 +25,7 @@ import           Tadka
 import           Tadka.Internal     (buildContextMulti)
 
 group :: Group
-group = Group "Phase 12 - multi-source context"
+group = Group "multi-source context"
   [ ("mkContextMulti is Left iff any span, in any group, is out of bounds",
       prop_multiStrict)
   , ("mkContextMultiDegrading never changes any group's label count/order",
@@ -40,7 +40,7 @@ group = Group "Phase 12 - multi-source context"
       prop_buildContextMultiDropsEmptyGroups)
   ]
 
--- === Generators (mirroring Phase2's, one source/label-list pair per group) ==
+-- === Generators (mirroring SpanResolution's, one source/label-list pair per group) ==
 
 genSourceText :: Gen Text
 genSourceText =

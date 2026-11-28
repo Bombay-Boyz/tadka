@@ -8,7 +8,7 @@
 --
 -- The DTO carries an explicit @"stale"@ flag per label (from
 -- 'Tadka.Internal.Context.LabelState', not inferred from absence) and
--- @"truncated"@\/@"cycleOmitted"@ flags per level (from the Phase 3 walk's
+-- @"truncated"@\/@"cycleOmitted"@ flags per level (from the related walk's
 -- 'TerminationReason'), so a machine consumer sees every state the graphical
 -- and narratable handlers show visually.
 --
@@ -219,7 +219,7 @@ instance FromJSON DiagnosticDTO where
 currentSchemaVersion :: Int
 currentSchemaVersion = 2
 
--- | Convert a Phase 3 walk tree into a DTO. Cycle-marker children become the
+-- | Convert a related-walk tree into a DTO. Cycle-marker children become the
 -- @cycleOmitted@ flag (not nested entries); depth-truncation becomes
 -- @truncated@ on the node whose children were cut. The same 'depth' budget
 -- used to build the 'related' tree also bounds each node's own 'causes'

@@ -175,6 +175,10 @@ jobs:
       - name: Build documentation
         run: cabal haddock tadka --haddock-all
 
+      # Every export of the public module must have documentation.
+      - name: Haddock coverage of the public module
+        run: sh tools/check-haddock-coverage.sh
+
   # ---------------------------------------------------------------------------
   # The source distribution must be valid, complete (it builds and its tests
   # pass from the unpacked tarball alone) and free of `cabal check` findings.

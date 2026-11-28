@@ -94,6 +94,8 @@ resolvedEnd :: ResolvedSpan -> LineCol
 resolvedEnd (ResolvedSpan _ _ _ e) = e
 
 
+-- | Why a label could not be resolved against its source and was marked stale
+-- instead of being dropped.
 data StaleReason
   = SpanOutOfBounds
   deriving (Eq, Show)

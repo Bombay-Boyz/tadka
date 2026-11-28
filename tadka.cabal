@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               tadka
-version:            2.1.0.0
+version:            2.2.0.0
 synopsis:           Structured error diagnostics & source-span reporting 
  like Rust's miette
 description:
@@ -97,7 +97,7 @@ library
   -- Generated, checked-in Unicode table (regenerate via tools/gen-width-table.hs):
   other-modules:    Tadka.Internal.Width.Table
   -- Dependency pins widened for multi-GHC support: GHC 9.6.7 through 9.14.1
-  -- (vision Infrastructure). `array` backs the width table's binary-searched
+  --. `array` backs the width table's binary-searched
   -- ranges; `network-uri` validates absolute URLs.
   --
   -- `base` and `template-haskell` are the two bounds tied directly to GHC's
@@ -150,18 +150,18 @@ test-suite props
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test/props
   main-is:          Main.hs
-  other-modules:    Phase1
-                    Phase2
-                    Phase3
-                    Phase4
-                    Phase5
-                    Phase6
-                    Phase7
-                    Phase8
-                    Phase9
-                    Phase11
-                    Phase12
-                    Phase13
+  other-modules:    PrimitiveTypes
+                    SpanResolution
+                    RelatedWalk
+                    ConfigDispatch
+                    GraphicalSpec
+                    NarratableSpec
+                    JsonSpec
+                    DeriveSpec
+                    GenericsSpec
+                    RenderTotality
+                    MultiSource
+                    DeriveSum
                     Tabs
                     TermColor
                     Hyperlink

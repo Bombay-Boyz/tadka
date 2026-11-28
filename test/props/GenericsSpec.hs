@@ -2,11 +2,11 @@
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase 9: the generics path derives only 'context', identically to a
+-- | the generics path derives only 'context', identically to a
 -- hand-written 'buildContext' call. @genericContext :: e -> Context@ can, by its
 -- type, touch nothing else — code/severity/help/url/message/diagnosticId stay at
 -- their class defaults here, exactly as in the manual twin.
-module Phase9 (group) where
+module GenericsSpec (group) where
 
 import qualified Data.Aeson                 as A
 import           Data.Text                  (Text)
@@ -73,7 +73,7 @@ once :: (Text, Text) -> Property
 once (a, b) = withTests 1 (property (a === b))
 
 group :: Group
-group = Group "Phase 9 - generics context-wiring (derived == manual)"
+group = Group "generics context-wiring (derived == manual)"
   [ ("graphical renders identically",  once (gfx gVal, gfx mVal))
   , ("narratable renders identically", once (nar gVal, nar mVal))
   , ("json renders identically",       once (jsn gVal, jsn mVal))

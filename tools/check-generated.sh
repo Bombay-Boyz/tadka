@@ -1,5 +1,5 @@
 #!/bin/sh
-# Phase 8 discipline check (vision §6): every deriveDiagnostic-generated method
+# Discipline check: every deriveDiagnostic-generated method
 # body must be a direct call to a shared function — no logic in the Q splice.
 # Fails the build if a generated golden fixture contains logic constructs.
 set -e

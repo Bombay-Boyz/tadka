@@ -1,4 +1,4 @@
--- | Phase II of the snippet-renderer rework: a pure planner that decides which
+-- | A pure planner that decides which
 -- source lines to render and where to elide, independent of any glyph drawing.
 --
 -- Keeping this as a pure IR between resolved labels and rendered text means the

@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase II — the pure line planner. Properties pin selection/elision without
+-- | the pure line planner. Properties pin selection/elision without
 -- rendering: the plan is total, 'Nothing' reproduces the contiguous range with
 -- no elision, and with context every in-range anchor is shown, line numbers are
 -- strictly increasing and in bounds, and every elision hides at least one line.
@@ -13,7 +13,7 @@ import qualified Hedgehog.Range                   as Range
 import           Tadka.Internal.Renderer.LinePlan (PlanEntry (..), planLines)
 
 group :: Group
-group = Group "Line plan (Phase II)"
+group = Group "Line plan"
   [ ("empty anchors give an empty plan",        prop_empty)
   , ("Nothing is the contiguous range, no elision", prop_contiguous)
   , ("context shows every in-range anchor",     prop_covers)

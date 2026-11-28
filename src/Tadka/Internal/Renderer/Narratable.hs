@@ -82,6 +82,8 @@ docToProse =
   where wrap ann inner = toProseMarker ann <> inner <> toProseMarker ann
         flat = neutraliseLeafChar   -- one line per sentence; strip control and bidi characters
 
+-- | Render a diagnostic as screen-reader-friendly prose: sentences instead of
+-- box-drawing, one block per source, with no layout that depends on columns.
 renderNarratable :: Diagnostic e => NarratableOptions -> e -> Text
 renderNarratable opts e = T.intercalate "\n" (renderProse opts (SomeDiagnostic e))
 
@@ -103,11 +105,11 @@ headerSentence sev mcode msg = prefix <> " " <> codeClause <> msg <> "."
 
 -- === Context (location, source, labels) ===================================
 
--- | One prose block per source group, in group order (Phase 12: a context can
+-- | One prose block per source group, in group order (a context can
 -- now span more than one source; each group gets its own \"Location: ...\"
 -- sentence anchored on that group's own first primary label, exactly as the
 -- single-group case always has). A one-group context — the only shape v1 ever
--- produced before Phase 12 — yields exactly the same sentences, in the same
+-- produced before multi-source contexts — yields exactly the same sentences, in the same
 -- order, as before: this is a strict generalisation of the prior behaviour,
 -- not a different rendering for the case that already worked.
 contextSentences :: Context -> [Text]

@@ -65,6 +65,7 @@ import           Tadka.Internal.LineIndex (LineIndex, mkLineIndex)
 newtype Offset = Offset Int
   deriving (Eq, Ord, Show)
 
+-- | The offset as a plain 'Int'.
 unOffset :: Offset -> Int
 unOffset (Offset n) = n
 
@@ -83,6 +84,7 @@ mkOffset n
 newtype Length = Length Int
   deriving (Eq, Ord, Show)
 
+-- | The length as a plain 'Int'.
 unLength :: Length -> Int
 unLength (Length n) = n
 
@@ -122,8 +124,8 @@ data LineCol = LineCol
 -- prints the name only, because a source can be large and 'Show' on a
 -- diagnostic is for debugging.
 data NamedSource = NamedSource
-  { sourceName :: !Text
-  , sourceText :: !Text
+  { sourceName :: !Text   -- ^ the name shown in reports, usually a file path
+  , sourceText :: !Text   -- ^ the text that spans index into, in code points
   , nsIndex    :: LineIndex   -- ^ lazy: built on first use
   }
 
@@ -158,6 +160,7 @@ mkNamedSource name txt
 newtype DiagnosticCode = DiagnosticCode Text
   deriving (Eq, Ord, Show)
 
+-- | The code as text, for example @"tadka::E0001"@.
 unDiagnosticCode :: DiagnosticCode -> Text
 unDiagnosticCode (DiagnosticCode t) = t
 
@@ -209,6 +212,7 @@ unsafeDiagnosticCode = DiagnosticCode
 newtype Url = Url Text
   deriving (Eq, Ord, Show)
 
+-- | The URL as text.
 unUrl :: Url -> Text
 unUrl (Url t) = t
 
@@ -296,6 +300,7 @@ severityJsonTag = \case
 newtype DiagnosticId = DiagnosticId Text
   deriving (Eq, Ord, Show)
 
+-- | The identity as text.
 unDiagnosticId :: DiagnosticId -> Text
 unDiagnosticId (DiagnosticId t) = t
 

@@ -51,6 +51,9 @@ data GBProp
   deriving (Eq, Show, Enum, Bounded)
 
 
+-- | The number of terminal columns a character occupies: 0 for combining and
+-- format characters, 2 for wide (East Asian) characters and emoji presentation,
+-- 1 otherwise. Follows the Unicode version the width table was generated from.
 charWidth :: Char -> Int
 charWidth c =
   let x = ord c

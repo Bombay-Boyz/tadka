@@ -2,11 +2,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 
--- | Phase 8: the derive path and the manual path are two doors into the same
+-- | the derive path and the manual path are two doors into the same
 -- room. A @deriveDiagnostic@-generated instance and a hand-written instance for
 -- a structurally identical type render byte-for-byte identically across all
 -- three handlers.
-module Phase8 (group) where
+module DeriveSpec (group) where
 
 import qualified Data.Aeson                 as A
 import           Data.Text                  (Text)
@@ -82,7 +82,7 @@ once :: (Text, Text) -> Property
 once (a, b) = withTests 1 (property (a === b))
 
 group :: Group
-group = Group "Phase 8 - deriveDiagnostic (derived == manual)"
+group = Group "deriveDiagnostic (derived == manual)"
   [ ("graphical renders identically",  once (gfx dVal, gfx mVal))
   , ("narratable renders identically", once (nar dVal, nar mVal))
   , ("json renders identically",       once (jsn dVal, jsn mVal))

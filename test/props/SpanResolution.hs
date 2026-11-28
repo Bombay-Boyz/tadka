@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase 2 properties: span resolution and Context construction. The crux is
+-- | Properties: span resolution and Context construction. The crux is
 -- that 'mkContextDegrading' never changes the label count or ordering.
-module Phase2 (group) where
+module SpanResolution (group) where
 
 import           Data.Either        (isLeft)
 import           Data.List.NonEmpty (NonEmpty (..))
@@ -23,7 +23,7 @@ import           Tadka.Internal.Types (unLength, unOffset)
 import           Tadka.Internal     (buildContext)
 
 group :: Group
-group = Group "Phase 2 - span resolution & context"
+group = Group "span resolution & context"
   [ ("resolveSpan stays within source bounds",              prop_resolveInBounds)
   , ("resolveSpan handles overflowing span end",             prop_resolveOverflow)
   , ("mkContext is Left iff any span is out of bounds",     prop_mkContextStrict)

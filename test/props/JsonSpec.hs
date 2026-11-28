@@ -3,9 +3,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
--- | Phase 7 properties: the @stale@ flag is derived from 'LabelState' (not
+-- | Properties: the @stale@ flag is derived from 'LabelState' (not
 -- inferred from absence), and a totality smoke check for the JSON handler.
-module Phase7 (group) where
+module JsonSpec (group) where
 
 import           Control.Exception          (SomeException, evaluate, try)
 import           Control.Monad.IO.Class     (liftIO)
@@ -27,7 +27,7 @@ import           Tadka.Internal.Related     (walkRelated)
 import           Tadka.Internal.Renderer.Json (LabelDTO (..), dtoLabels, toDTO)
 
 group :: Group
-group = Group "Phase 7 - JSON handler + DTO"
+group = Group "JSON handler + DTO"
   [ ("ok label -> stale:false with position",   prop_okLabel)
   , ("stale label -> stale:true, null position", prop_staleLabel)
   , ("JSON render is total (fuelled)",           prop_totality)

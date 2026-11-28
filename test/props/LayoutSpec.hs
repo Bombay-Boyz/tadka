@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Phase III core — lane assignment. The load-bearing proof is that any two
+-- | lane assignment. The load-bearing proof is that any two
 -- distinct spans placed on the same lane have disjoint line ranges
 -- (collision-free interval colouring); supporting properties pin coverage,
 -- lane contiguity, and the cell classifier.
@@ -13,7 +13,7 @@ import           Tadka.Internal.Renderer.Layout  (CellKind (..), assignLanes,
                                                   cellAt, laneCount)
 
 group :: Group
-group = Group "Layout: lane assignment (Phase III)"
+group = Group "Layout: lane assignment"
   [ ("same lane implies disjoint line ranges", prop_noCollision)
   , ("one lane per input interval, in order",  prop_coverage)
   , ("lanes are contiguous 0..count-1",        prop_contiguous)

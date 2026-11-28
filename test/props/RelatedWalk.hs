@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Phase 3 properties: the Diagnostic class and the shared related/cycle walk.
-module Phase3 (group) where
+-- | Properties: the Diagnostic class and the shared related/cycle walk.
+module RelatedWalk (group) where
 
 import           Data.Text          (Text)
 import qualified Data.Text
@@ -22,7 +22,7 @@ import           Tadka.Internal.Related
                     flattenRelated, walkRelated)
 
 group :: Group
-group = Group "Phase 3 - diagnostic class & related walk"
+group = Group "diagnostic class & related walk"
   [ ("default related depth is 8",                         prop_defaultDepth)
   , ("cycle: shared id visited once, not descended",       prop_cycleVisitedOnce)
   , ("Nothing-only infinite chain terminates by depth",    prop_nothingInfiniteTerminates)

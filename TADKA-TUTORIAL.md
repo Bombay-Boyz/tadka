@@ -273,7 +273,8 @@ myConfig =
 | Unicode box drawing | `withUnicodeMode` | `UnicodeAuto` |
 | Clickable links | `withHyperlinkMode` | `HyperlinkNever` |
 | Related and cause depth | `withRelatedDepthLimit` | 8 |
-| Tab width | `withTabWidth` | 4 |
+| Related diagnostics visited in total | `withRelatedNodeLimit` | 500 |
+| Tab width | `withTabWidth` | 4 (clamped to 1 to 16) |
 | Context lines | `withContextLines` | unset: the lines from the first to the last label |
 | Label colours | `withLabelPalette` | built-in |
 | Output format | `withTarget` | graphical |

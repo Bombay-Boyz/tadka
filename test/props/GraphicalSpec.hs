@@ -2,9 +2,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
--- | Phase 5 properties: width-aware caret layout, palette cycling, and a
+-- | Properties: width-aware caret layout, palette cycling, and a
 -- totality smoke check for the graphical handler.
-module Phase5 (group) where
+module GraphicalSpec (group) where
 
 import           Control.Exception             (SomeException, evaluate, try)
 import           Control.Monad.IO.Class         (liftIO)
@@ -27,7 +27,7 @@ import           Tadka.Internal.Width           (textWidth)
 import           GenDiag                        (genGD, genLine, selfJust, selfNothing)
 
 group :: Group
-group = Group "Phase 5 - graphical handler"
+group = Group "graphical handler"
   [ ("caret layout is non-negative and width-aware", prop_caretLayout)
   , ("caret glyph distinguishes primary/secondary",  prop_caretGlyph)
   , ("caret glyph cycles by per-kind rank",           prop_caretGlyphCyclesByRank)

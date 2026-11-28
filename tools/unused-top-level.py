@@ -13,7 +13,7 @@ test exercises, which is worth knowing.
 It is a text scan, not a compiler: it can miss dead code (a name that is merely
 mentioned elsewhere) and does not look at types, constructors, record fields,
 class methods or instances. For a precise answer use `weeder` or HPC coverage;
-see the notes in the answer that came with this script.
+use `weeder` or HPC coverage (`cabal test --enable-coverage`).
 """
 import glob
 import re

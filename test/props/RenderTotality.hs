@@ -2,11 +2,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
--- | Phase 11 consolidation: the render-totality property broadened to every
--- 'Renderer' target, the cycle-detection marker property, and the vision's
--- Success Criterion exercised end-to-end (a genuinely staled span renders a
+-- | the render-totality property broadened to every
+-- 'Renderer' target, the cycle-detection marker property, and the success criterion exercised end-to-end (a genuinely staled span renders a
 -- clear in-report reason rather than a silently shorter report).
-module Phase11 (group) where
+module RenderTotality (group) where
 
 import           Control.Exception          (SomeException, evaluate, try)
 import           Control.Monad.IO.Class     (liftIO)
@@ -28,7 +27,7 @@ import           Tadka
 import           Tadka.Internal             (buildContext)
 
 group :: Group
-group = Group "Phase 11 - consolidation & release audit"
+group = Group "consolidation & release audit"
   [ ("render is total for every target (Hedgehog)", prop_totalAllTargets)
   , ("cycle marker renders at most once",           prop_cycleMarker)
   , ("staled span renders a clear reason",          prop_staleReason)

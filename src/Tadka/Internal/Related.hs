@@ -47,6 +47,7 @@ data RelatedTree = RelatedTree
   }
 
 
+-- | The default depth limit for walking @related@ diagnostics.
 defaultRelatedDepth :: Natural
 defaultRelatedDepth = 8
 
