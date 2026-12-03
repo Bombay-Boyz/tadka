@@ -42,7 +42,7 @@ library
   exposed-modules:  Tadka.Highlight.Skylighting
   build-depends:    base         >=4.18 && <4.23
                   , text         >=2.0  && <2.3
-                  , tadka        >=2.2  && <2.3
+                  , tadka        >=3.0  && <3.1
                   -- The 0.14 series is the one this package was written
                   -- against (its licence, API and tokenizer behaviour were
                   -- checked at tag 0.14.5). Widen only after re-checking.

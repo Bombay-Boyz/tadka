@@ -9,9 +9,6 @@ module MultiLine (group) where
 
 import           Data.Text                  (Text)
 import qualified Data.Text                  as T
-import           Prettyprinter              (LayoutOptions (..), PageWidth (Unbounded),
-                                             layoutPretty)
-import           Prettyprinter.Render.Text  (renderStrict)
 
 import           Hedgehog
 import qualified Hedgehog.Gen               as Gen
@@ -47,8 +44,8 @@ mkDiag :: [(Int, Int)] -> ML
 mkDiag pairs = ML (buildContext srcTen [ (spanOfLines a b, Just "here") | (a, b) <- pairs ])
 
 gfx :: Diagnostic e => e -> Text
-gfx e = case selectRenderer (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
-  SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+gfx e = case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
+  SomeRenderer r@(Graphical _) -> renderText r e
   _                            -> ""
 
 open, close :: Text

@@ -29,11 +29,13 @@ import qualified Examples.Highlight
 import qualified Examples.Labels
 import qualified Examples.MultiFile
 import qualified Examples.Quickstart
+import qualified Examples.ViaGeneric
 
 examples :: [Example]
 examples =
   [ Examples.Quickstart.example ]
   ++ [ Examples.Derive.example ]
+  ++ [ Examples.ViaGeneric.example ]
   ++ Examples.Labels.examples
   ++ Examples.Chain.examples
   ++ [ Examples.MultiFile.example ]

@@ -33,17 +33,17 @@ colourConfig :: Config
 colourConfig = withColorMode ColorAlways (withUnicodeMode UnicodeAlways defaultConfig)
 
 renderG :: Diagnostic e => Config -> e -> Text
-renderG cfg e = case selectRenderer (withTarget TGraphical cfg) of
-  SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+renderG cfg e = case selectRenderer . pureConfig $ (withTarget TGraphical cfg) of
+  SomeRenderer r@(Graphical _) -> renderText r e
   _                            -> ""
 
 renderN :: Diagnostic e => Config -> e -> Text
-renderN cfg e = case selectRenderer (withTarget TNarratable cfg) of
+renderN cfg e = case selectRenderer . pureConfig $ (withTarget TNarratable cfg) of
   SomeRenderer r@(Narratable _) -> render r e
   _                             -> ""
 
 renderJ :: Diagnostic e => Config -> e -> Text
-renderJ cfg e = case selectRenderer (withTarget TJson cfg) of
+renderJ cfg e = case selectRenderer . pureConfig $ (withTarget TJson cfg) of
   SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
   _                       -> ""
 

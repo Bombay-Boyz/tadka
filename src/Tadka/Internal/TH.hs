@@ -41,10 +41,10 @@ import           Data.List                  (intercalate, nub, (\\))
 import           Data.Maybe                 (catMaybes)
 import           Data.Text                  (Text, pack, unpack)
 import           Language.Haskell.TH
+import           Language.Haskell.TH.Syntax (lift)
 import           Prettyprinter              (pretty)
 
-import           Tadka.Internal             (buildContext, buildContextWith,
-                                             unsafeDiagnosticCode, unsafeUrl)
+import           Tadka.Internal             (buildContext, buildContextWith)
 import           Tadka.Internal.Context     (Context (NoContext), LabelKind (..))
 import           Tadka.Internal.Diagnostic  (Diagnostic (..), SomeDiagnostic)
 import           Tadka.Internal.SourceCode  (SomeSource)
@@ -542,11 +542,25 @@ messageMethod spec = case specMessage spec of
   Just qe -> funD 'message [clause [] (normalB qe) []]
   Nothing -> funD 'message [clause [] (normalB [| pretty . show |]) []]
 
+-- | @Just <code>@ for a code that is validated here, when the splice runs, and
+-- lifted as the validated value: no unchecked constructor is needed. A bad code
+-- is a compile error, not a run-time one.
+validatedCodeE :: Text -> Q Exp
+validatedCodeE t = case mkDiagnosticCode t of
+  Right c -> [| Just $(lift c) |]
+  Left e  -> fail ("deriveDiagnostic: invalid diagnostic code " <> show t <> ": " <> show e)
+
+-- | 'validatedCodeE' for a documentation URL.
+validatedUrlE :: Text -> Q Exp
+validatedUrlE t = case mkUrl t of
+  Right u -> [| Just $(lift u) |]
+  Left e  -> fail ("deriveDiagnostic: invalid URL " <> show t <> ": " <> show e)
+
 codeMethod :: Maybe Text -> Q (Maybe Dec)
 codeMethod Nothing  = pure Nothing
 codeMethod (Just t) = Just <$>
   funD 'code [clause [wildP]
-    (normalB [| Just (unsafeDiagnosticCode (pack $(strLit t))) |]) []]
+    (normalB (validatedCodeE t)) []]
 
 severityMethod :: Severity -> Q Dec
 severityMethod sev = funD 'severity [clause [wildP] (normalB (conE (sevCon sev))) []]
@@ -563,7 +577,7 @@ helpMethod (Just t) = Just <$>
 urlMethod :: Maybe Text -> Q (Maybe Dec)
 urlMethod Nothing  = pure Nothing
 urlMethod (Just t) = Just <$>
-  funD 'url [clause [wildP] (normalB [| Just (unsafeUrl (pack $(strLit t))) |]) []]
+  funD 'url [clause [wildP] (normalB (validatedUrlE t)) []]
 
 contextMethod :: Maybe Name -> [(Name, Text)] -> [(Name, Text)] -> [(Name, Text)] -> [(Name, Text)]
               -> [(Name, Q Exp)] -> [(Name, Q Exp)] -> Q (Maybe Dec)
@@ -649,9 +663,7 @@ messageMethodArm e spec = case specMessage spec of
   Nothing -> [| pretty (show $(varE e)) |]
 
 codeMethodArm :: DiagnosticSpec -> Q Exp
-codeMethodArm spec = case specCode spec of
-  Nothing -> [| Nothing |]
-  Just t  -> [| Just (unsafeDiagnosticCode (pack $(strLit t))) |]
+codeMethodArm spec = maybe [| Nothing |] validatedCodeE (specCode spec)
 
 severityMethodArm :: DiagnosticSpec -> Q Exp
 severityMethodArm spec = conE (sevCon (specSeverity spec))
@@ -666,9 +678,7 @@ helpMethodArm spec = case specHelp spec of
   Just t  -> [| Just (pretty (pack $(strLit t))) |]
 
 urlMethodArm :: DiagnosticSpec -> Q Exp
-urlMethodArm spec = case specUrl spec of
-  Nothing -> [| Nothing |]
-  Just t  -> [| Just (unsafeUrl (pack $(strLit t))) |]
+urlMethodArm spec = maybe [| Nothing |] validatedUrlE (specUrl spec)
 
 contextMethodArm :: Name -> DiagnosticSpec -> Q Exp
 contextMethodArm e spec = case specSourceField spec of

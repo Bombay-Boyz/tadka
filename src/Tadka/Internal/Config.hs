@@ -20,6 +20,11 @@ module Tadka.Internal.Config
   , withRelatedDepthLimit
   , withRelatedNodeLimit
   , withTabWidth
+  , TabWidth
+  , mkTabWidth
+  , clampTabWidth
+  , unTabWidth
+  , defaultTabWidth
   , withContextLines
   , withLabelPalette
   , withTarget
@@ -115,8 +120,8 @@ data Config = Config
   , configRelatedDepth  :: Natural
   , configRelatedNodeLimit :: Natural   -- ^ cap on the diagnostics one @related@ walk visits (>= 1)
   , configPalette       :: NonEmpty AnsiStyle
-  , configTabWidth      :: Int            -- ^ tab stop width for source rendering (>= 1)
-  , configContextLines  :: Maybe Int      -- ^ 'Nothing' = contiguous range; 'Just' n = n context lines + elision
+  , configTabWidth      :: TabWidth       -- ^ tab stop width for source rendering (>= 1)
+  , configContextLines  :: Maybe Natural  -- ^ 'Nothing' = contiguous range; 'Just' n = n context lines + elision
   , configTarget        :: Maybe Target   -- ^ 'Nothing' = auto; 'Just' = explicit override.
   , configCauseDetail   :: CauseDetail    -- ^ summary line vs. full nested report per cause.
   , configHighlighter   :: Maybe Highlighter  -- ^ 'Nothing' = plain snippets (the default).
@@ -146,7 +151,7 @@ defaultConfig = Config
   , configRelatedDepth  = defaultRelatedDepth
   , configRelatedNodeLimit = defaultRelatedNodeLimit
   , configPalette       = defaultPalette
-  , configTabWidth      = 4
+  , configTabWidth      = defaultTabWidth
   , configContextLines  = Nothing
   , configTarget        = Nothing
   , configCauseDetail   = CauseSummary
@@ -182,16 +187,41 @@ withRelatedNodeLimit :: Natural -> Config -> Config
 withRelatedNodeLimit n c = c { configRelatedNodeLimit = n }
 
 -- | Tab stop width used when rendering source lines (tabs expand to the next
--- multiple of this width). The value is clamped to the range 1 to 16 when it is
--- set, so a stored 'Config' never holds an out-of-range tab width: values
--- below 1 become 1 and values above 16 become 16.
-withTabWidth :: Int -> Config -> Config
-withTabWidth n c = c { configTabWidth = max 1 (min 16 n) }
+-- multiple of this width). A 'TabWidth' is always in range, so there is no
+-- invalid setting to store: build one with 'mkTabWidth'.
+withTabWidth :: TabWidth -> Config -> Config
+withTabWidth n c = c { configTabWidth = n }
 
--- | How many lines of context to show around each label. A negative count is
--- clamped to 0 when it is set.
-withContextLines :: Int -> Config -> Config
-withContextLines n c = c { configContextLines = Just (max 0 n) }
+-- | How many lines of context to show above and below each label. A count
+-- cannot be negative. Without this setting the report shows one contiguous range
+-- from the first label to the last.
+withContextLines :: Natural -> Config -> Config
+withContextLines n c = c { configContextLines = Just n }
+
+-- | A tab stop width from 1 to 16 columns. The constructor is not exported, so
+-- a stored 'Config' can never hold a width the renderers would have to repair.
+newtype TabWidth = TabWidth Int
+  deriving (Eq, Ord, Show)
+
+-- | 'Just' a tab width for a value from 1 to 16; 'Nothing' otherwise.
+mkTabWidth :: Int -> Maybe TabWidth
+mkTabWidth n
+  | n >= 1 && n <= 16 = Just (TabWidth n)
+  | otherwise         = Nothing
+
+-- | A tab width from any 'Int', moved into range: below 1 becomes 1, above 16
+-- becomes 16. Use it for a value you cannot validate yourself (a setting read
+-- from a file); use 'mkTabWidth' when an out-of-range value should be an error.
+clampTabWidth :: Int -> TabWidth
+clampTabWidth n = TabWidth (max 1 (min 16 n))
+
+-- | The width as a plain 'Int', from 1 to 16.
+unTabWidth :: TabWidth -> Int
+unTabWidth (TabWidth n) = n
+
+-- | The default tab width, 4.
+defaultTabWidth :: TabWidth
+defaultTabWidth = TabWidth 4
 
 -- | Set the styles that successive labels cycle through when colour is on.
 withLabelPalette :: NonEmpty AnsiStyle -> Config -> Config

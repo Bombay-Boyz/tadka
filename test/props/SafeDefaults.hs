@@ -5,6 +5,7 @@
 module SafeDefaults (group) where
 
 import           Data.Text              (Text)
+import           Numeric.Natural        (Natural)
 import qualified Data.Text              as T
 import           Prettyprinter          (pretty)
 
@@ -19,23 +20,31 @@ import           Tadka.Internal.Types   (isWebUrl)
 
 group :: Group
 group = Group "safe defaults"
-  [ ("withTabWidth clamps to 1..16 when it is set",              prop_tabClamp)
-  , ("withContextLines never stores a negative count",           prop_contextClamp)
+  [ ("a tab width is always in 1..16",                              prop_tabWidthTotal)
+  , ("withContextLines takes a count that cannot be negative",      prop_contextCount)
   , ("mkWebUrl accepts only http and https",                     prop_webUrl)
   , ("a non-web URL is shown as text, never as an OSC 8 link",   prop_noLinkForOtherSchemes)
   ]
 
-prop_tabClamp :: Property
-prop_tabClamp = withTests 200 . property $ do
+-- | A tab width exists only in 1 to 16: 'mkTabWidth' refuses the rest, and
+-- 'clampTabWidth' moves any value into range.
+prop_tabWidthTotal :: Property
+prop_tabWidthTotal = withTests 300 . property $ do
   n <- forAll (Gen.int (Range.linearFrom 0 (-1000) 1000))
-  let w = configTabWidth (withTabWidth n defaultConfig)
-  assert (w >= 1 && w <= 16)
-  if n >= 1 && n <= 16 then w === n else success
+  case mkTabWidth n of
+    Just w  -> do assert (n >= 1 && n <= 16); unTabWidth w === n
+    Nothing -> assert (n < 1 || n > 16)
+  let c = unTabWidth (clampTabWidth n)
+  assert (c >= 1 && c <= 16)
+  if n >= 1 && n <= 16 then c === n else success
+  -- what a Config stores is always valid
+  let stored = unTabWidth (configTabWidth (withTabWidth (clampTabWidth n) defaultConfig))
+  assert (stored >= 1 && stored <= 16)
 
-prop_contextClamp :: Property
-prop_contextClamp = withTests 200 . property $ do
-  n <- forAll (Gen.int (Range.linearFrom 0 (-1000) 1000))
-  configContextLines (withContextLines n defaultConfig) === Just (max 0 n)
+prop_contextCount :: Property
+prop_contextCount = withTests 100 . property $ do
+  n <- forAll (Gen.integral (Range.linear 0 1000)) :: PropertyT IO Natural
+  configContextLines (withContextLines n defaultConfig) === Just n
 
 prop_webUrl :: Property
 prop_webUrl = withTests 1 . property $ do

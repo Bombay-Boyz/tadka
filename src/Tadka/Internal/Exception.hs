@@ -42,6 +42,7 @@ import           GHC.Conc                 (getUncaughtExceptionHandler,
 
 import           Tadka.Internal.Config    (Config, defaultConfig)
 import           Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
+import           Tadka.Internal.Terminal   (pureConfig)
 import           Tadka.Internal.Render   (reportDiagnosticTo)
 import           Tadka.Internal.Renderer.Narratable
                    (narratableOptions, renderNarratable)
@@ -88,7 +89,7 @@ instance Diagnostic DiagnosticException where
 -- type-directed exception dispatch distinguishing it from any other
 -- exception — no wrapper, no 'Data.Typeable' downcasting required.
 diagnosticShow :: Diagnostic e => e -> String
-diagnosticShow = T.unpack . renderNarratable (narratableOptions defaultConfig)
+diagnosticShow = T.unpack . renderNarratable (narratableOptions (pureConfig defaultConfig))
 
 -- | Throw a 'Diagnostic' as an ordinary GHC exception, wrapped in
 -- 'DiagnosticException'.

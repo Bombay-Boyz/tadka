@@ -32,8 +32,8 @@ data Coded = Coded Text
 instance Diagnostic Coded where
   message (Coded ident) = "undefined variable " <> PP.annotate AnnCode (PP.pretty ident)
 
-renderText :: Diagnostic e => e -> Text
-renderText e = case selectRenderer (withTarget TNarratable defaultConfig) of
+renderLocalText :: Diagnostic e => e -> Text
+renderLocalText e = case selectRenderer . pureConfig $ (withTarget TNarratable defaultConfig) of
   SomeRenderer r@(Narratable _) -> render r e
   _                             -> ""
 
@@ -41,21 +41,21 @@ renderText e = case selectRenderer (withTarget TNarratable defaultConfig) of
 prop_annCodeQuoted :: Property
 prop_annCodeQuoted = property $ do
   ident <- forAll (Gen.text (Range.linear 1 8) (Gen.enum 'a' 'z'))
-  let out = renderText (Coded ident)
+  let out = renderLocalText (Coded ident)
   assert (("\"" <> ident <> "\"") `T.isInfixOf` out)
 
 prop_totality :: Property
 prop_totality = property $ do
   fuel <- forAll (Gen.int (Range.linear 0 3))
   d    <- forAllWith (const "<generated diagnostic>") (genGD fuel)
-  res  <- liftIO (try (evaluate (T.length (renderText d))) :: IO (Either SomeException Int))
+  res  <- liftIO (try (evaluate (T.length (renderLocalText d))) :: IO (Either SomeException Int))
   case res of
     Right _ -> success
     Left e  -> annotate' e
 
 prop_totalityCycles :: Property
 prop_totalityCycles = withTests 1 . property $ do
-  res <- liftIO (try (evaluate (sum (map (T.length . renderText) [selfNothing, selfJust])))
+  res <- liftIO (try (evaluate (sum (map (T.length . renderLocalText) [selfNothing, selfJust])))
                    :: IO (Either SomeException Int))
   case res of
     Right _ -> success

@@ -2,19 +2,65 @@
 
 All notable changes are recorded here. 
 
-## 2.2.0.0
+## 3.0.0.0
 
-A security and robustness release. It makes untrusted text safe to print, bounds
-the work done to report an error, fixes position handling for GHC and for large
-sources, and extends the JSON output. Behaviour changes are listed first.
+A major release, and the first with the library's structure fixed. Untrusted text
+can no longer reach a terminal as a control sequence, the work done to report an
+error is bounded, reporting against a large source is linear instead of
+quadratic, the graphical report is a real annotated document, and the public API
+is exactly one module. (An intermediate 2.2.0.0 was prepared and never released;
+everything in it is part of this release.)
+
+### Breaking API changes
+
+- **Only `Tadka` is public.** Every `Tadka.Internal.*` module is hidden: code
+  that imported one no longer compiles. Their `unsafeDiagnosticCode` and
+  `unsafeUrl` are gone; the `deriveDiagnostic` splice validates a code or URL
+  when it runs and lifts the validated value, so no unchecked constructor exists.
+- **A renderer takes a `ResolvedConfig`.** `selectRenderer :: ResolvedConfig ->
+  SomeRenderer`. A `ResolvedConfig` is a `Config` whose colour, Unicode and
+  hyperlink modes are all decided; there is no way to build one with a mode still
+  `Auto`. Get one with `pureConfig` (nothing is detected; every `Auto` is off, so
+  the output is the same everywhere) or `resolveConfigFor handle`. Migrate
+  `selectRenderer cfg` to `selectRenderer (pureConfig cfg)`.
+  `reportDiagnosticTo` and `renderDiagnosticTo` still take a `Config` and resolve
+  it against their handle.
+- **The graphical report is a `Doc Ann` with real annotations.** `Ann` gained
+  `AnnSeverity`, `AnnSecondary`, `AnnLink` and `AnnHighlighted`, and is no longer
+  `Enum` or `Bounded`. Colour, links and plain markers are applied at one
+  boundary: `renderText` (a renderer's text output) and `toTerminalText` (any
+  `Doc Ann`). Rendering `render r e` yourself with Prettyprinter's text renderer
+  now gives plain text with no colour; use `renderText` for the output that would
+  be written. Nested styles restore the outer style (emphasis inside a coloured
+  label no longer resets the label's colour).
+- **Typed settings.** `withTabWidth` takes a `TabWidth` (1 to 16; `mkTabWidth`
+  refuses the rest, `clampTabWidth` moves a value into range) and
+  `withContextLines` takes a `Natural`. `configTabWidth` and `configContextLines`
+  change type with them.
+- **The `DiagnosticSpec` constructor is not exported.** A spec is built with
+  `defaultSpec` and updated by field, or with `diagnosticSpec [diag...]`; adding a
+  field can no longer break any code. The field names are still exported.
+- **`UrlError` has a new constructor, `DisallowedScheme`**, returned by the new
+  `mkWebUrl`. Code that matches on `UrlError` exhaustively needs a new case.
+
+### New
+
+- **`deriving Diagnostic via ViaGeneric T`**, with a small `DiagnosticMeta`
+  instance, builds a diagnostic with no Template Haskell: the labels come from
+  the record's source and span fields, the shape is checked at compile time, and
+  only the message is required.
+- `Generics` classifies a record's fields in exactly one place (a closed type
+  family) that drives both the compile-time shape check and the run-time
+  collection, so they cannot disagree, and no run-time `Typeable` test remains.
+- The line index is part of the API (`LineIndex`, `mkLineIndex`, `locateOffset`,
+  and friends) for adapters and custom sources.
 
 ### Behaviour changes
 
-- **`selectRenderer` is deterministic.** A colour, Unicode or hyperlink mode
-  still set to `Auto` is now treated as off, instead of on. `selectRenderer
-  defaultConfig` no longer emits ANSI escapes into a log or a pipe.
-  `reportDiagnosticTo` and `renderDiagnosticTo` still resolve `Auto` against the
-  destination first, so they behave as before.
+- **An unresolved `Auto` is off, not on.** `pureConfig` resolves every `Auto`
+  mode to off, where `selectRenderer` used to treat it as on. A bare
+  `selectRenderer (pureConfig defaultConfig)` never emits ANSI escapes into a log
+  or a pipe.
 - **JSON `schemaVersion` is `2`.** Labels gained `offset`, `endLine`,
   `endColumn`, `unit` (always `"codepoint"`), `staleReason` and `rawText`;
   diagnostics gained `rawMessage` and `rawHelp`, which keep line breaks. Existing
@@ -25,10 +71,6 @@ sources, and extends the JSON output. Behaviour changes are listed first.
   (`file:`, `javascript:`, `mailto:`, custom handlers) are printed as text.
   `mkUrl` still accepts any absolute URI; the new `mkWebUrl` accepts only web
   URLs and returns the new `DisallowedScheme` error otherwise.
-- **`UrlError` has a new constructor, `DisallowedScheme`.** Code that matches on
-  `UrlError` exhaustively needs a new case.
-- **`withTabWidth` clamps to 1 to 16 and `withContextLines` to at least 0** when
-  the value is set, so a stored `Config` is always in range.
 - **A hostile character in source text is shown as U+FFFD**, where a control
   character used to become a space. Bidirectional formatting characters and line
   and paragraph separators are treated the same way.
@@ -95,15 +137,9 @@ sources, and extends the JSON output. Behaviour changes are listed first.
 - Test modules are named for what they test instead of for a development phase,
   and development-process references were removed from comments.
 - Build output and review artefacts that had been committed were removed.
-
-### Not in this release
-
-These need a major release and are planned for 3.0: carrying `Ann` through the
-graphical renderer as real document annotations (so `render` can return styled
-output without baked-in escape codes), moving the `Tadka.Internal.*` modules into
-an internal sub-library, and making the `deriveDiagnostic` record constructor
-abstract. The Unicode tables are still generated from UCD 15.1.0; moving them to
-a newer version needs `tools/gen-width-table.hs --record` run with network access.
+- The Unicode width tables are still generated from UCD 15.1.0. Moving to a newer
+  Unicode version needs `runghc tools/gen-width-table.hs --record`, run with
+  network access, and a review of the diff.
 
 ## 2.1.0.0
 

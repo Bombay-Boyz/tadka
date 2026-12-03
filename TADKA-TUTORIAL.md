@@ -261,7 +261,7 @@ myConfig =
   $ withUnicodeMode UnicodeAlways
   $ withHyperlinkMode HyperlinkAlways
   $ withContextLines 3
-  $ withTabWidth 4
+  $ withTabWidth (clampTabWidth 4)
   $ withRelatedDepthLimit 5
   $ withTarget TGraphical
   $ defaultConfig
@@ -274,7 +274,7 @@ myConfig =
 | Clickable links | `withHyperlinkMode` | `HyperlinkNever` |
 | Related and cause depth | `withRelatedDepthLimit` | 8 |
 | Related diagnostics visited in total | `withRelatedNodeLimit` | 500 |
-| Tab width | `withTabWidth` | 4 (clamped to 1 to 16) |
+| Tab width | `withTabWidth` (a `TabWidth`, 1 to 16; build one with `mkTabWidth` or `clampTabWidth`) | 4 |
 | Context lines | `withContextLines` | unset: the lines from the first to the last label |
 | Label colours | `withLabelPalette` | built-in |
 | Output format | `withTarget` | graphical |

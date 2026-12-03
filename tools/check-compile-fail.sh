@@ -29,4 +29,8 @@ check WrongCollectionType "specLabelCollectionFields"
   check SuccessCriterion "specLabelFields"
   check WrongCauseType "specCause"
 check LabelsWithoutSource "specSourceField is Nothing"
+check ViaGenericNoSpans "at least one Span field"
+check ViaGenericTwoSources "exactly one NamedSource field"
+check SpecConstructorHidden "DiagnosticSpec"
+check InternalModuleHidden "Tadka.Internal.Types"
 [ "$fail" -eq 0 ] && echo "check-compile-fail: OK" || { echo "check-compile-fail: FAILED"; exit 1; }

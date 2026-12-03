@@ -14,13 +14,11 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal
-  ( unsafeDiagnosticCode
-  , unsafeUrl
-  , buildContext
+  ( buildContext
   , buildContextWith
   , buildContextMulti
   , mkDiagnosticId
   ) where
 
 import Tadka.Internal.Context (buildContext, buildContextMulti, buildContextWith)
-import Tadka.Internal.Types   (mkDiagnosticId, unsafeDiagnosticCode, unsafeUrl)
+import Tadka.Internal.Types   (mkDiagnosticId)

@@ -173,6 +173,46 @@ collections whose length is only known at run time, causes, related diagnostics,
 and deriving a whole family of errors from one sum type with
 `deriveDiagnosticSum`.
 
+### Without Template Haskell
+
+If the diagnostic is one source and one or more spans, `DerivingVia` is enough:
+no splice, nothing to build before the module compiles. The labels come from the
+record (each span is labelled with its field's name); a small `DiagnosticMeta`
+instance supplies the rest, and only the message is required:
+
+```haskell
+data UnboundVar = UnboundVar
+  { name   :: Text
+  , source :: NamedSource
+  , here   :: Span
+  }
+  deriving stock (Generic)
+  deriving (Diagnostic) via (ViaGeneric UnboundVar)
+
+instance DiagnosticMeta UnboundVar where
+  diagMessageOf v = "unbound variable " <> annotate AnnCode (pretty (name v))
+  diagCodeOf _    = Just "demo::E0005"
+  diagHelpOf _    = Just "check the spelling, or import the name"
+```
+
+<!-- output: via-generic -->
+```text
+error[demo::E0005]: unbound variable `quantity`
+  ┌─ demo.hs:1:21
+  │
+1 │ let total = price * quantity
+  │                     ^^^^^^^^ here
+  │
+  = help: check the spelling, or import the name
+```
+
+The shape is checked at compile time: a record with no source field, two source
+fields, or no span field is a type error that says which, where the instance is
+used. A list of spans (`[Span]`) gives one label per element. An invalid code is a
+programming error and stops with a message naming it. Use Template Haskell
+(`deriveDiagnostic`) when you need secondary labels, label texts of your own,
+causes or related diagnostics.
+
 ## Output formats
 
 Three output targets are selected with `withTarget`:
@@ -218,7 +258,7 @@ Start from `defaultConfig` and apply `with...` functions.
 | Clickable links | `withHyperlinkMode` | `HyperlinkNever`: terminals give no reliable way to ask. Only `http` and `https` URLs ever become links |
 | Related and cause depth | `withRelatedDepthLimit` | 8 |
 | Related diagnostics visited in total | `withRelatedNodeLimit` | 500 |
-| Tab width | `withTabWidth` | 4 (clamped to 1 to 16) |
+| Tab width | `withTabWidth` (a `TabWidth`, 1 to 16; build one with `mkTabWidth` or `clampTabWidth`) | 4 |
 | Context lines | `withContextLines` | unset: the lines from the first to the last label |
 | Label colours | `withLabelPalette` | built-in palette |
 | Output format | `withTarget` | graphical |
@@ -242,10 +282,26 @@ on; `CLICOLOR=0` turns it off unless forced; `TERM=dumb` and a handle that is no
 a terminal turn it off. `NO_HYPERLINK` and `FORCE_HYPERLINK` do the same for
 links.
 
-The pure `selectRenderer` cannot look at a terminal, so any mode still set to
-`Auto` is treated as off there: it never emits an escape sequence into a log or
-a pipe. Use `reportDiagnosticTo` or `renderDiagnosticTo` to have `Auto` follow a
-destination.
+A renderer takes a `ResolvedConfig`: a `Config` whose colour, Unicode and
+hyperlink modes have all been decided, so a renderer never has to guess. There are
+two ways to get one. `pureConfig` looks at no terminal, so every `Auto` means off
+and the output is the same wherever it runs (logs, tests); `resolveConfigFor
+handle` detects the destination. `reportDiagnosticTo` and `renderDiagnosticTo`
+resolve against their handle for you.
+
+### A report is a document
+
+The graphical renderer builds a `Doc Ann`. Every piece that deserves styling
+carries an annotation (`AnnSeverity`, `AnnSecondary`, `AnnLink`, and the `AnnCode`,
+`AnnFilename`, `AnnEmphasis` and `AnnKeyword` you use in messages), and no colour
+and no escape sequence is baked into the text. `renderText` turns a renderer's
+output into the text that would be written, and `toTerminalText` does the same for
+a `Doc Ann` you hold; both interpret the annotations at one boundary, with colour
+and links where the configuration asks for them and plain markers otherwise. To
+send a report somewhere that is not a terminal (HTML, a UI widget, an LSP
+message), interpret the annotations yourself. A source line coloured by a
+`Highlighter` is the one place the highlighter's own escape sequences appear; it
+is marked `AnnHighlighted`, and `stripSgr` removes them.
 
 ## Highlighting source snippets
 
@@ -432,6 +488,12 @@ exhaust memory while an error is being reported. To report a vulnerability, see
 [SECURITY.md](SECURITY.md).
 
 ## Stability and support
+
+Only the `Tadka` module is part of the API. Everything under `Tadka.Internal` is
+hidden (the package does not expose it), and the constructors of the validated
+types (`DiagnosticCode`, `Url`, `TabWidth`, `DiagnosticSpec`) are not exported, so
+the values you hold are always valid.
+
 
 The supported API is the `Tadka` module. The `Tadka.Internal.*` modules are
 exposed for implementers and carry no compatibility guarantee.

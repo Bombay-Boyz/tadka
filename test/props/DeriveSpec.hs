@@ -12,9 +12,7 @@ import qualified Data.Aeson                 as A
 import           Data.Text                  (Text)
 import qualified Data.Text.Lazy             as TL
 import qualified Data.Text.Lazy.Encoding    as TLE
-import           Prettyprinter              (LayoutOptions (..), PageWidth (Unbounded),
-                                             layoutPretty, pretty)
-import           Prettyprinter.Render.Text  (renderStrict)
+import           Prettyprinter              (pretty)
 
 import           Hedgehog                   (Group (..), Property, property, withTests, (===))
 
@@ -64,17 +62,17 @@ mVal :: MErr
 mVal = MErr srcV spanV "foo"
 
 gfx :: Diagnostic e => e -> Text
-gfx e = case selectRenderer (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
-  SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+gfx e = case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
+  SomeRenderer r@(Graphical _) -> renderText r e
   _                            -> ""
 
 nar :: Diagnostic e => e -> Text
-nar e = case selectRenderer (withTarget TNarratable defaultConfig) of
+nar e = case selectRenderer . pureConfig $ (withTarget TNarratable defaultConfig) of
   SomeRenderer r@(Narratable _) -> render r e
   _                             -> ""
 
 jsn :: Diagnostic e => e -> Text
-jsn e = case selectRenderer (withTarget TJson defaultConfig) of
+jsn e = case selectRenderer . pureConfig $ (withTarget TJson defaultConfig) of
   SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
   _                       -> ""
 

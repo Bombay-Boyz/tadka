@@ -34,6 +34,7 @@ sourceFiles =
   , "test/docs/Example.hs"
   , "test/docs/Examples/Quickstart.hs"
   , "test/docs/Examples/Derive.hs"
+  , "test/docs/Examples/ViaGeneric.hs"
   , "test/docs/Examples/Labels.hs"
   , "test/docs/Examples/Chain.hs"
   , "test/docs/Examples/MultiFile.hs"

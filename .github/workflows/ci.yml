@@ -202,12 +202,16 @@ jobs:
       - name: Build the source distribution
         run: |
           mkdir -p "$RUNNER_TEMP/sdist"
-          cabal sdist tadka --output-directory="$RUNNER_TEMP/sdist"
+          cabal sdist pkg:tadka --output-directory="$RUNNER_TEMP/sdist"
           ls "$RUNNER_TEMP/sdist"
 
       - name: Build and test from the unpacked source distribution
         working-directory: ${{ runner.temp }}/sdist
         run: |
+          # Depending on the cabal version the distribution is a tarball or an
+          # unpacked tree; build from the unpacked source either way.
+          if ls tadka-*.tar.gz >/dev/null 2>&1; then tar xzf tadka-*.tar.gz; fi
+          if [ -d tadka-* ]; then cd tadka-*/; fi
           cabal build all --enable-tests
           cabal test golden props docs hello interop --enable-tests --test-show-details=direct
 

@@ -67,7 +67,7 @@ prop_staleLabel = withTests 1 . property $ do
   ldLength l === Nothing
 
 renderJsonText :: Diagnostic e => e -> Text
-renderJsonText e = case selectRenderer (withTarget TJson defaultConfig) of
+renderJsonText e = case selectRenderer . pureConfig $ (withTarget TJson defaultConfig) of
   SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
   _                       -> ""
 

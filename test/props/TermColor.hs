@@ -9,9 +9,6 @@ module TermColor (group) where
 
 import           Data.Text                          (Text)
 import qualified Data.Text                          as T
-import           Prettyprinter                      (LayoutOptions (..),
-                                                     PageWidth (Unbounded), layoutPretty)
-import           Prettyprinter.Render.Text          (renderStrict)
 
 import           Hedgehog
 import qualified Hedgehog.Gen                       as Gen
@@ -116,7 +113,7 @@ prop_autoUnicode = property $ do
 
 cfgWith :: ColorMode -> UnicodeMode -> Config
 cfgWith cm um =
-  withRelatedDepthLimit 3 . withTabWidth 7 . withTarget TJson
+  withRelatedDepthLimit 3 . withTabWidth (clampTabWidth 7) . withTarget TJson
     . withColorMode cm . withUnicodeMode um $ defaultConfig
 
 prop_noAutoAfter :: Property
@@ -145,7 +142,7 @@ prop_preservesRest = property $ do
   um   <- forAll genUnicode
   let r = resolveConfig caps (cfgWith cm um)
   configRelatedDepth r === 3
-  configTabWidth r     === 7
+  configTabWidth r     === clampTabWidth 7
   configTarget r       === Just TJson
   assert (configPalette r == defaultPalette)
 
@@ -153,8 +150,8 @@ prop_preservesRest = property $ do
 
 renderGfx :: Diagnostic e => ColorMode -> e -> Text
 renderGfx cm e =
-  case selectRenderer (withColorMode cm (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
-    SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+  case selectRenderer . pureConfig $ (withColorMode cm (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
+    SomeRenderer r@(Graphical _) -> renderText r e
     _                            -> ""
 
 esc :: Char

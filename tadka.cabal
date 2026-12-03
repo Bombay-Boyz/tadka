@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               tadka
-version:            2.2.0.0
+version:            3.0.0.0
 synopsis:           Structured error diagnostics & source-span reporting 
  like Rust's miette
 description:
@@ -58,18 +58,16 @@ common warnings
   if flag(werror)
     ghc-options:    -Werror
 
--- The public library. Exposes exactly one supported module, @Tadka@; everything
--- under @Tadka.Internal.*@ is exposed for the derive-macro/manual-instance
--- shared-function discipline but carries NO compatibility guarantee.
-library
-  import:           warnings
-  -- A declared dependency that no module imports is a defect (checked for the
-  -- library; GHC reports it only when built through cabal).
-  ghc-options:      -Wunused-packages
+-- The implementation: every module under @Tadka.Internal.*@ and the
+-- dependencies they need. These modules are HIDDEN (`other-modules`): downstream
+-- code cannot import them and none of them is part of the API. The generated
+-- code of `deriveDiagnostic` refers to their definitions by original name, which
+-- does not require them to be exposed. The test suites that exercise internals
+-- directly compile this same source tree through this stanza.
+common implementation
   hs-source-dirs:   src
-  exposed-modules:  Tadka
-                    -- Internal surface (no compatibility guarantee):
-                    Tadka.Internal
+  -- Generated, checked-in Unicode table (regenerate via tools/gen-width-table.hs):
+  other-modules:    Tadka.Internal
                     Tadka.Internal.Types
                     Tadka.Internal.Ann
                     Tadka.Internal.Span
@@ -83,6 +81,7 @@ library
                     Tadka.Internal.Terminal
                     Tadka.Internal.Sanitize
                     Tadka.Internal.LineIndex
+                    Tadka.Internal.Output
                     Tadka.Internal.Renderer.Graphical
                     Tadka.Internal.Renderer.Narratable
                     Tadka.Internal.Renderer.Json
@@ -93,9 +92,7 @@ library
                     Tadka.Internal.Exception
                     Tadka.Internal.AdHoc
                     Tadka.Internal.Highlight
-
-  -- Generated, checked-in Unicode table (regenerate via tools/gen-width-table.hs):
-  other-modules:    Tadka.Internal.Width.Table
+                    Tadka.Internal.Width.Table
   -- Dependency pins widened for multi-GHC support: GHC 9.6.7 through 9.14.1
   --. `array` backs the width table's binary-searched
   -- ranges; `network-uri` validates absolute URLs.
@@ -128,29 +125,37 @@ library
                   , template-haskell               >=2.20   && <2.25
                   , aeson                          >=2.1    && <2.4
 
+-- The public library. It exposes exactly one module, @Tadka@; everything else is
+-- hidden (see `implementation`). Anything a user can import is API.
+library
+  import:           warnings, implementation
+  -- A declared dependency that no module imports is a defect (checked for the
+  -- library; GHC reports it only when built through cabal).
+  ghc-options:      -Wunused-packages
+  exposed-modules:  Tadka
+
 -- Golden test suite: independently runnable (`cabal test golden`).
+-- It tests internals (the generated-code fixture names hidden modules), so it
+-- compiles the implementation sources directly instead of depending on `tadka`.
 test-suite golden
-  import:           warnings
+  import:           warnings, implementation
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test/golden
   main-is:          Main.hs
   other-modules:    Fixtures
-  build-depends:    base                  >=4.18 && <4.23
-                  , tadka
-                  , text                  >=2.0  && <2.3
-                  , aeson                 >=2.1  && <2.4
-                  , prettyprinter         >=1.7  && <1.8
-                  , template-haskell      >=2.20 && <2.25
+                    Tadka
 
 -- Property (Hedgehog) test suite: independently runnable (`cabal test props`).
+-- Like `golden`, it compiles the implementation sources directly.
 test-suite props
-  import:           warnings
+  import:           warnings, implementation
   if impl(ghc >= 9.10)
       ghc-options:    -Wno-incomplete-record-selectors
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test/props
   main-is:          Main.hs
-  other-modules:    PrimitiveTypes
+  other-modules:    Tadka
+                    PrimitiveTypes
                     SpanResolution
                     RelatedWalk
                     ConfigDispatch
@@ -186,19 +191,13 @@ test-suite props
                     PublicApi
                     PanicHook
                     HostileText
+                    ViaGenericSpec
+                    AnnotatedDoc
                     SafeDefaults
                     Fuzz
                     InstanceLaws
                     RelatedBudget
-  build-depends:    base                          >=4.18 && <4.23
-                  , tadka
-                  , text                          >=2.0  && <2.3
-                  , aeson                         >=2.1  && <2.4
-                  , bytestring                    >=0.11 && <0.13
-                  , directory                     >=1.3  && <1.4
-                  , prettyprinter                 >=1.7  && <1.8
-                  , prettyprinter-ansi-terminal   >=1.1  && <1.2
-                  , template-haskell              >=2.20 && <2.25
+  build-depends:    directory                     >=1.3  && <1.4
                   , hedgehog                      >=1.7  && <1.8
 
 -- One-directional interop adapters. Each is a separate sub-library so the core
@@ -215,6 +214,7 @@ test-suite docs
                     Example
                     Examples.Quickstart
                     Examples.Derive
+                    Examples.ViaGeneric
                     Examples.Labels
                     Examples.Chain
                     Examples.MultiFile

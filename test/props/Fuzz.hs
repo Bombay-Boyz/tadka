@@ -58,8 +58,8 @@ genConfig = do
   cl <- Gen.maybe (Gen.int (Range.linear 0 4))
   u  <- Gen.element [UnicodeAlways, UnicodeAscii]
   c  <- Gen.element [ColorAlways, ColorNever]
-  pure (maybe id withContextLines cl
-          (withTabWidth tw (withUnicodeMode u (withColorMode c plainConfig))))
+  pure (maybe id (withContextLines . fromIntegral) cl
+          (withTabWidth (clampTabWidth tw) (withUnicodeMode u (withColorMode c plainConfig))))
 
 showFuzzed :: Fuzzed -> String
 showFuzzed (Fuzzed m s ls) = show (m, s, ls)

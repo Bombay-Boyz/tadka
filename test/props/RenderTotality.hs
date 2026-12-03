@@ -14,9 +14,7 @@ import           Data.Text                  (Text)
 import qualified Data.Text                  as T
 import qualified Data.Text.Lazy             as TL
 import qualified Data.Text.Lazy.Encoding    as TLE
-import           Prettyprinter              (LayoutOptions (..), PageWidth (Unbounded),
-                                             layoutPretty, pretty)
-import           Prettyprinter.Render.Text  (renderStrict)
+import           Prettyprinter              (pretty)
 
 import           Hedgehog
 import qualified Hedgehog.Gen               as Gen
@@ -40,8 +38,8 @@ rightOrErr = either (error . show) id
 -- Render any diagnostic through the chosen target, collapsed to Text.
 renderTarget :: Target -> SomeDiagnostic -> Text
 renderTarget tgt (SomeDiagnostic e) =
-  case selectRenderer cfg of
-    SomeRenderer r@(Graphical _)  -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+  case selectRenderer . pureConfig $ cfg of
+    SomeRenderer r@(Graphical _)  -> renderText r e
     SomeRenderer r@(Narratable _) -> render r e
     SomeRenderer r@(Json _)       -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
   where

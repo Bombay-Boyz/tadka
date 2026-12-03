@@ -1,3 +1,4 @@
+{-# LANGUAGE TemplateHaskellQuotes #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -44,11 +45,11 @@ module Tadka.Internal.Types
   , unDiagnosticId
   , mkDiagnosticId
     -- * Unsafe constructors (internal; no validation)
-  , unsafeDiagnosticCode
-  , unsafeUrl
   ) where
 
 import           Control.DeepSeq (NFData (..))
+import           Language.Haskell.TH.Syntax (Lift (..), unsafeCodeCoerce)
+import qualified Language.Haskell.TH.Syntax as TH
 import           Data.Char (isAsciiLower, isDigit)
 import           Data.Maybe (isJust)
 import           Data.Text (Text)
@@ -156,7 +157,9 @@ mkNamedSource name txt
 -- ---------------------------------------------------------------------------
 
 -- | A validated diagnostic code such as @tadka::E0001@. Construct via
--- 'mkDiagnosticCode' (or, internally only, 'unsafeDiagnosticCode').
+-- 'mkDiagnosticCode'. A code in a @deriveDiagnostic@ spec is validated when the
+-- splice runs and lifted from the validated value, so no unchecked constructor
+-- exists.
 newtype DiagnosticCode = DiagnosticCode Text
   deriving (Eq, Ord, Show)
 
@@ -197,18 +200,12 @@ matchesCodeGrammar t =
       Just ('E', ds) -> T.length ds >= 4 && T.all isDigit ds
       _              -> False
 
--- | Internal only: wrap already-validated text with no checks. Used by the
--- derive macro after splice-time validation. Never reachable from
--- "Tadka".
-unsafeDiagnosticCode :: Text -> DiagnosticCode
-unsafeDiagnosticCode = DiagnosticCode
-
 -- ---------------------------------------------------------------------------
 -- Url
 -- ---------------------------------------------------------------------------
 
 -- | A validated absolute URL. Construct via 'mkUrl' (or, internally only,
--- 'unsafeUrl').
+-- a literal URL in a @deriveDiagnostic@ spec is validated when the splice runs).
 newtype Url = Url Text
   deriving (Eq, Ord, Show)
 
@@ -250,9 +247,6 @@ urlScheme (Url t) = T.toLower (T.takeWhile (/= ':') t)
 isWebUrl :: Url -> Bool
 isWebUrl u = urlScheme u `elem` ["http", "https"]
 
--- | Internal only: wrap already-validated text with no checks.
-unsafeUrl :: Text -> Url
-unsafeUrl = Url
 
 -- ---------------------------------------------------------------------------
 -- Severity
@@ -327,3 +321,22 @@ instance NFData Severity       where rnf s = s `seq` ()
 -- text are forced.
 instance NFData NamedSource where
   rnf ns = rnf (sourceName ns) `seq` rnf (sourceText ns)
+
+-- ---------------------------------------------------------------------------
+-- Lift
+-- ---------------------------------------------------------------------------
+--
+-- A @deriveDiagnostic@ splice validates a code or a URL when it runs and then
+-- lifts the validated value, so no unchecked constructor has to be exported.
+-- The instances are written out, not derived: the derived instance for 'Text'
+-- produces a low-level literal whose shape depends on the @text@ version, and
+-- the generated code should read the same on every supported compiler.
+
+instance Lift DiagnosticCode where
+  lift (DiagnosticCode t) =
+    [| DiagnosticCode (T.pack $(pure (TH.LitE (TH.StringL (T.unpack t))))) |]
+  liftTyped = unsafeCodeCoerce . lift
+
+instance Lift Url where
+  lift (Url t) = [| Url (T.pack $(pure (TH.LitE (TH.StringL (T.unpack t))))) |]
+  liftTyped = unsafeCodeCoerce . lift

@@ -61,16 +61,16 @@ ctxOf srcTxt off len lbl =
                [ (rightOrErr (mkSpan off len), Just (pretty lbl)) ]
 
 gfx :: Context -> Text
-gfx c = case selectRenderer (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
+gfx c = case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
   SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r (Ed c)))
   _                            -> ""
 
 renderAll :: Context -> [Text]
 renderAll c =
   [ gfx c
-  , case selectRenderer (withTarget TNarratable defaultConfig) of
+  , case selectRenderer . pureConfig $ (withTarget TNarratable defaultConfig) of
       SomeRenderer r@(Narratable _) -> render r (Ed c); _ -> ""
-  , case selectRenderer (withTarget TJson defaultConfig) of
+  , case selectRenderer . pureConfig $ (withTarget TJson defaultConfig) of
       SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r (Ed c)))); _ -> ""
   ]
 

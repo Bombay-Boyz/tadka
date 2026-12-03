@@ -11,6 +11,7 @@ module Tadka.Internal.Render
   , SomeRenderer (..)
   , selectRenderer
   , render
+  , renderText
   , reportDiagnostic
   , reportDiagnosticTo
   , renderDiagnosticTo
@@ -24,17 +25,17 @@ import qualified Data.Text                      as T
 import qualified Data.Text.IO                   as TIO
 import           Data.Text.Encoding             (decodeUtf8)
 import           System.IO                       (Handle, stdout)
-import           Prettyprinter                  (Doc, defaultLayoutOptions, layoutPretty)
-import           Prettyprinter.Render.Text      (renderStrict)
+import           Prettyprinter                  (Doc)
 
 import           Tadka.Internal.Ann             (Ann)
-import           Tadka.Internal.Config          (Config, Target (..), configTarget)
+import           Tadka.Internal.Config          (ColorMode (..), Config, Target (..), configTarget)
 import           Tadka.Internal.Diagnostic      (Diagnostic)
-import           Tadka.Internal.Terminal        (detectTerminalCaps, handleCanEncode,
-                                                 handleIsUnicode, noCaps,
-                                                 resolveConfig)
+import           Tadka.Internal.Output          (docToTerminal)
+import           Tadka.Internal.Terminal        (ResolvedConfig, handleCanEncode,
+                                                 handleIsUnicode, resolveConfigFor,
+                                                 resolvedConfig)
 import           Tadka.Internal.Renderer.Graphical
-                   (GraphicalOptions, graphicalOptions, renderGraphical)
+                   (GraphicalOptions (..), graphicalOptions, renderGraphical)
 import           Tadka.Internal.Renderer.Json
                    (JsonOptions, jsonOptions, renderJson)
 import           Tadka.Internal.Renderer.Narratable
@@ -58,22 +59,18 @@ data Renderer (t :: Target) where
 data SomeRenderer = forall t. SomeRenderer (Renderer t)
 
 
--- | Choose the renderer a 'Config' asks for.
+-- | Choose the renderer a 'ResolvedConfig' asks for.
 --
--- Pure, so it cannot look at a terminal: a colour, Unicode or hyperlink mode
--- still set to its @Auto@ value is resolved here, deterministically, to \"off\"
--- (no colour, ASCII glyphs, no hyperlinks). Rendering with a bare
--- @selectRenderer defaultConfig@ therefore never emits an escape sequence into
--- a log or a pipe. To have @Auto@ follow a destination, use
--- 'renderDiagnosticTo' or 'reportDiagnosticTo', which detect it first; an
--- explicit @Always@ mode is honoured here as given.
-selectRenderer :: Config -> SomeRenderer
-selectRenderer cfg0 =
-  case fromMaybe TGraphical (configTarget cfg) of
-    TGraphical  -> SomeRenderer (Graphical  (graphicalOptions cfg))
-    TNarratable -> SomeRenderer (Narratable (narratableOptions cfg))
-    TJson       -> SomeRenderer (Json       (jsonOptions cfg))
-  where cfg = resolveConfig noCaps cfg0
+-- A 'ResolvedConfig' has its colour, Unicode and hyperlink modes decided, so
+-- there is nothing left for this function to guess and it needs no terminal.
+-- Build one with 'pureConfig' (deterministic: nothing is detected, so every
+-- @Auto@ means off) or 'resolveConfigFor' (against the handle you will write to).
+selectRenderer :: ResolvedConfig -> SomeRenderer
+selectRenderer rc =
+  case fromMaybe TGraphical (configTarget (resolvedConfig rc)) of
+    TGraphical  -> SomeRenderer (Graphical  (graphicalOptions rc))
+    TNarratable -> SomeRenderer (Narratable (narratableOptions rc))
+    TJson       -> SomeRenderer (Json       (jsonOptions rc))
 
 -- | Render a diagnostic with a specific renderer. Signature fixed here; each
 -- arm dispatches to its handler body.
@@ -82,19 +79,27 @@ render (Graphical opts)  e = renderGraphical opts e
 render (Narratable opts) e = renderNarratable opts e
 render (Json opts)       e = renderJson opts e
 
+-- | Render a diagnostic with a specific renderer to the 'Text' that would be
+-- written out: the graphical report with its colour and links applied (or
+-- plain, as the renderer's configuration says), the narratable prose, or the
+-- JSON document. 'render' gives the structured form of the same thing.
+renderText :: Diagnostic e => Renderer t -> e -> Text
+renderText r@(Graphical opts) e =
+  docToTerminal (goColorMode opts == ColorAlways) (goPalette opts) (render r e)
+renderText r@(Narratable _) e = render r e
+renderText r@(Json _)       e = decodeUtf8 (BSL.toStrict (Aeson.encode (render r e)))
+
 -- | Render a diagnostic to exactly the 'Text' 'reportDiagnosticTo' would
 -- print (minus the trailing newline it adds), for a log sink, a test
--- assertion, or any destination that isn't a bare 'Handle'. Terminal-
--- capability auto-detection ('ColorAuto' etc.) needs a real handle to query
--- its TTY-ness against, so this still takes one — and resolves against it —
--- without writing anything to it itself.
+-- assertion, or any destination that isn't a bare 'Handle'. Terminal
+-- capability detection needs a real handle to query, so this still takes one,
+-- and resolves against it, without writing anything to it itself. To render
+-- with no handle at all, use 'selectRenderer' with 'pureConfig'.
 renderDiagnosticTo :: Diagnostic e => Handle -> Config -> e -> IO Text
 renderDiagnosticTo h cfg e = do
-  caps <- detectTerminalCaps h
-  pure $ case selectRenderer (resolveConfig caps cfg) of
-    SomeRenderer r@(Graphical _)  -> renderStrict (layoutPretty defaultLayoutOptions (render r e))
-    SomeRenderer r@(Narratable _) -> render r e
-    SomeRenderer r@(Json _)       -> decodeUtf8 (BSL.toStrict (Aeson.encode (render r e)))
+  rc <- resolveConfigFor h cfg
+  pure $ case selectRenderer rc of
+    SomeRenderer r -> renderText r e
 
 -- | Report a diagnostic to an arbitrary 'Handle' (e.g. 'stderr', a log
 -- file), instead of 'reportDiagnostic''s hardcoded 'stdout'. Terminal

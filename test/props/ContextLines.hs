@@ -53,7 +53,7 @@ numbersIn out =
   ]
 
 withContext :: Int -> Config
-withContext n = withContextLines n plainConfig
+withContext n = withContextLines (fromIntegral n) plainConfig
 
 prop_noBlankLine :: PropertyT IO ()
 prop_noBlankLine =

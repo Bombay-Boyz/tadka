@@ -30,7 +30,7 @@ import           Tadka
 import           Tadka.Interop.Attoparsec  (consumedOffset)
 import qualified Data.Text                  as T
 import           Tadka.Interop.GHC         (SrcSpanConvError (..), ghcColumnToCharIndex,
-                                            mkLineIndex, offsetFromLineCol,
+                                            offsetFromLineCol,
                                             offsetFromLineColIx, spanFromSrcSpan,
                                             spanFromSrcSpanIx)
 import           Tadka.Interop.Megaparsec  (spanFromBundle, spanFromError)

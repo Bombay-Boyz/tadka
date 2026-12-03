@@ -17,9 +17,6 @@ import           Data.Text                  (Text)
 import qualified Data.Text                  as T
 import qualified Data.Text.Lazy             as TL
 import qualified Data.Text.Lazy.Encoding    as TLE
-import           Prettyprinter              (LayoutOptions (..), PageWidth (Unbounded),
-                                             layoutPretty)
-import           Prettyprinter.Render.Text  (renderStrict)
 
 import           Hedgehog
 import qualified Hedgehog.Gen               as Gen
@@ -30,8 +27,8 @@ import           Tadka.Internal             (buildContext)
 
 renderT :: Diagnostic e => Target -> e -> Text
 renderT tgt e =
-  case selectRenderer (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget tgt defaultConfig))) of
-    SomeRenderer r@(Graphical _)  -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+  case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget tgt defaultConfig))) of
+    SomeRenderer r@(Graphical _)  -> renderText r e
     SomeRenderer r@(Narratable _) -> render r e
     SomeRenderer r@(Json _)       -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
 

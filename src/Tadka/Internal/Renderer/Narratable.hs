@@ -26,7 +26,7 @@ import           Prettyprinter                         (Doc, LayoutOptions (..),
 import           Prettyprinter.Render.Util.SimpleDocTree (renderSimplyDecorated, treeForm)
 
 import           Tadka.Internal.Ann                    (Ann (..))
-import           Tadka.Internal.Config                 (CauseDetail (..), Config,
+import           Tadka.Internal.Config                 (CauseDetail (..),
                                                         configCauseDetail,
                                                         configRelatedDepth,
                                                         configRelatedNodeLimit)
@@ -35,6 +35,7 @@ import           Tadka.Internal.Context                (Context, LabelKind (..),
                                                         SourceGroup (..), contextSourceGroups)
 import           Tadka.Internal.Sanitize               (escapeInline, neutraliseLeafChar)
 import           Tadka.Internal.SourceCode             (SourceCode (..))
+import           Tadka.Internal.Terminal       (ResolvedConfig, resolvedConfig)
 import           Tadka.Internal.Diagnostic             (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Related                (RelatedTree (..),
                                                         TerminationReason (..), walkCauses,
@@ -58,12 +59,13 @@ data NarratableOptions = NarratableOptions
 -- | The narratable handler's settings, read from a 'Config'. This is the one
 -- place a 'NarratableOptions' is built, so a new option is added here and
 -- nowhere else.
-narratableOptions :: Config -> NarratableOptions
-narratableOptions cfg = NarratableOptions
+narratableOptions :: ResolvedConfig -> NarratableOptions
+narratableOptions rc = NarratableOptions
   { noRelatedDepth = configRelatedDepth cfg
   , noRelatedNodeLimit = configRelatedNodeLimit cfg
   , noCauseDetail  = configCauseDetail cfg
   }
+  where cfg = resolvedConfig rc
 
 -- | How an 'Ann' is marked in prose. Inline code and file names are surrounded
 -- with quotes so they read as distinct tokens; emphasis and keywords carry no
@@ -72,7 +74,7 @@ toProseMarker :: Ann -> Text
 toProseMarker AnnCode     = "\""
 toProseMarker AnnFilename = "\""
 toProseMarker AnnEmphasis = ""
-toProseMarker AnnKeyword  = ""
+toProseMarker _           = ""   -- keywords, and the annotations only the graphical renderer produces
 
 -- | Render an annotated document to prose, wrapping each annotated span with
 -- its 'toProseMarker'.

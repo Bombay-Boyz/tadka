@@ -17,6 +17,14 @@ module Tadka.Internal.Terminal
   , resolveUnicode
   , resolveHyperlink
   , resolveConfig
+  , ResolvedConfig
+  , resolvedConfig
+  , pureConfig
+  , resolveConfigWith
+  , resolveConfigFor
+  , resolvedColor
+  , resolvedUnicode
+  , resolvedHyperlinks
   ) where
 
 import           Data.Maybe          (catMaybes, listToMaybe)
@@ -182,3 +190,48 @@ resolveConfig caps cfg =
   . withColorMode     (resolveColor     caps (configColorMode     cfg))
   . withHyperlinkMode (resolveHyperlink caps (configHyperlinkMode cfg))
   $ cfg
+
+-- ---------------------------------------------------------------------------
+-- ResolvedConfig
+-- ---------------------------------------------------------------------------
+
+-- | A 'Config' whose colour, Unicode and hyperlink modes have all been decided:
+-- none is @Auto@. It can only be built by resolving a 'Config' against a
+-- destination ('resolveConfigFor'), against known capabilities
+-- ('resolveConfigWith'), or against none ('pureConfig'), so a renderer, which
+-- takes one, is never handed an undecided mode and never has to guess.
+newtype ResolvedConfig = ResolvedConfig Config
+  deriving (Eq, Show)
+
+-- | The settings behind a 'ResolvedConfig'. Its three modes are never @Auto@.
+resolvedConfig :: ResolvedConfig -> Config
+resolvedConfig (ResolvedConfig c) = c
+
+-- | Resolve a 'Config' without looking at any terminal: every @Auto@ mode
+-- becomes off (no colour, ASCII glyphs, no links), and an explicit @Always@ is
+-- kept. Deterministic, so the output is the same wherever it runs; use it for
+-- logs, tests and anything that is not a terminal.
+pureConfig :: Config -> ResolvedConfig
+pureConfig = resolveConfigWith noCaps
+
+-- | Resolve a 'Config' against given capabilities.
+resolveConfigWith :: TerminalCaps -> Config -> ResolvedConfig
+resolveConfigWith caps = ResolvedConfig . resolveConfig caps
+
+-- | Resolve a 'Config' against the handle that the report will be written to:
+-- terminal detection, the colour and hyperlink environment variables, and the
+-- handle's own encoding. This is what makes @Auto@ mean something.
+resolveConfigFor :: Handle -> Config -> IO ResolvedConfig
+resolveConfigFor h cfg = (`resolveConfigWith` cfg) <$> detectTerminalCaps h
+
+-- | Whether the resolved configuration colours output.
+resolvedColor :: ResolvedConfig -> Bool
+resolvedColor (ResolvedConfig c) = configColorMode c == ColorAlways
+
+-- | Whether the resolved configuration uses Unicode glyphs.
+resolvedUnicode :: ResolvedConfig -> Bool
+resolvedUnicode (ResolvedConfig c) = configUnicodeMode c /= UnicodeAscii
+
+-- | Whether the resolved configuration makes web URLs into clickable links.
+resolvedHyperlinks :: ResolvedConfig -> Bool
+resolvedHyperlinks (ResolvedConfig c) = configHyperlinkMode c == HyperlinkAlways

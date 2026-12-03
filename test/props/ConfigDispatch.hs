@@ -42,7 +42,7 @@ genTarget = Gen.enumBounded
 prop_targetOverride :: Property
 prop_targetOverride = property $ do
   t <- forAll genTarget
-  targetOf (selectRenderer (withTarget t defaultConfig)) === t
+  targetOf (selectRenderer . pureConfig $ (withTarget t defaultConfig)) === t
 
 prop_overrideSurvivesSetters :: Property
 prop_overrideSurvivesSetters = property $ do
@@ -52,22 +52,22 @@ prop_overrideSurvivesSetters = property $ do
           . withRelatedDepthLimit 3
           . withTarget t
           $ defaultConfig
-  targetOf (selectRenderer cfg) === t
+  targetOf (selectRenderer . pureConfig $ cfg) === t
 
 prop_defaultTarget :: Property
 prop_defaultTarget = withTests 1 . property $
-  targetOf (selectRenderer defaultConfig) === TGraphical
+  targetOf (selectRenderer . pureConfig $ defaultConfig) === TGraphical
 
 -- Extract each target's output through a pure helper with a concrete return
 -- type; matching the GADT existential directly inside the property monad would
 -- leave the result type untouchable.
 narratableOutput :: Diagnostic e => Config -> e -> Maybe Text
-narratableOutput cfg e = case selectRenderer cfg of
+narratableOutput cfg e = case selectRenderer . pureConfig $ cfg of
   SomeRenderer r@(Narratable _) -> Just (render r e)
   _                             -> Nothing
 
 jsonOutput :: Diagnostic e => Config -> e -> Maybe Value
-jsonOutput cfg e = case selectRenderer cfg of
+jsonOutput cfg e = case selectRenderer . pureConfig $ cfg of
   SomeRenderer r@(Json _) -> Just (render r e)
   _                       -> Nothing
 

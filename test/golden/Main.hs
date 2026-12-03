@@ -19,9 +19,6 @@ import qualified Data.Text.IO              as TIO
 import qualified Data.Text.Lazy            as TL
 import qualified Data.Text.Lazy.Encoding   as TLE
 import           GHC.IO.Encoding           (setLocaleEncoding, utf8)
-import           Prettyprinter             (LayoutOptions (..), PageWidth (Unbounded),
-                                            layoutPretty)
-import           Prettyprinter.Render.Text (renderStrict)
 import           System.Environment        (lookupEnv)
 import           System.Exit               (exitFailure)
 
@@ -40,13 +37,13 @@ cfgCtx :: Config
 cfgCtx = withContextLines 1 cfg
 
 renderCtx :: SomeDiagnostic -> Text
-renderCtx (SomeDiagnostic e) = case selectRenderer cfgCtx of
-  SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+renderCtx (SomeDiagnostic e) = case selectRenderer . pureConfig $ cfgCtx of
+  SomeRenderer r@(Graphical _) -> renderText r e
   _                            -> ""
 
-renderFix (SomeDiagnostic e) = case selectRenderer cfg of
+renderFix (SomeDiagnostic e) = case selectRenderer . pureConfig $ cfg of
   SomeRenderer r@(Graphical _) ->
-    renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+    renderText r e
   _ -> "<<not graphical>>"
 
 -- Same as 'cfg' but with hyperlinks turned on, to pin the OSC 8 escape bytes
@@ -56,8 +53,8 @@ hyperlinkCfg :: Config
 hyperlinkCfg = withHyperlinkMode HyperlinkAlways cfg
 
 renderHyperlink :: SomeDiagnostic -> Text
-renderHyperlink (SomeDiagnostic e) = case selectRenderer hyperlinkCfg of
-  SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r e))
+renderHyperlink (SomeDiagnostic e) = case selectRenderer . pureConfig $ hyperlinkCfg of
+  SomeRenderer r@(Graphical _) -> renderText r e
   _                            -> "<<not graphical>>"
 
 -- Narratable fixtures render at a low depth limit so the truncation marker fires.
@@ -65,7 +62,7 @@ narrCfg :: Config
 narrCfg = withRelatedDepthLimit 1 (withTarget TNarratable defaultConfig)
 
 renderNarr :: SomeDiagnostic -> Text
-renderNarr (SomeDiagnostic e) = case selectRenderer narrCfg of
+renderNarr (SomeDiagnostic e) = case selectRenderer . pureConfig $ narrCfg of
   SomeRenderer r@(Narratable _) -> render r e
   _                             -> "<<not narratable>>"
 
@@ -75,7 +72,7 @@ jsonCfg :: Config
 jsonCfg = withRelatedDepthLimit 1 (withTarget TJson defaultConfig)
 
 renderJs :: SomeDiagnostic -> Text
-renderJs (SomeDiagnostic e) = case selectRenderer jsonCfg of
+renderJs (SomeDiagnostic e) = case selectRenderer . pureConfig $ jsonCfg of
   SomeRenderer r@(Json _) -> prettyJSON (render r e)
   _                       -> "<<not json>>"
 

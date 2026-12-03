@@ -39,11 +39,12 @@ import           Prettyprinter             (Doc, LayoutOptions (..),
 import           Prettyprinter.Render.Text (renderStrict)
 
 import           Tadka.Internal.Ann        (Ann)
-import           Tadka.Internal.Config     (CauseDetail (..), Config, configCauseDetail,
+import           Tadka.Internal.Config     (CauseDetail (..), configCauseDetail,
                                             configRelatedDepth, configRelatedNodeLimit)
 import           Tadka.Internal.Context    (Context, LabelKind (..),
                                             LabelState (..), Labeled (..),
                                             SourceGroup (..), contextSourceGroups)
+import           Tadka.Internal.Terminal       (ResolvedConfig, resolvedConfig)
 import           Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
 import           Tadka.Internal.Related    (RelatedTree (..), TerminationReason (..),
                                             defaultRelatedNodeLimit, walkCauses,
@@ -65,12 +66,13 @@ data JsonOptions = JsonOptions
 
 -- | The JSON handler's settings, read from a 'Config'. This is the one place
 -- a 'JsonOptions' is built, so a new option is added here and nowhere else.
-jsonOptions :: Config -> JsonOptions
-jsonOptions cfg = JsonOptions
+jsonOptions :: ResolvedConfig -> JsonOptions
+jsonOptions rc = JsonOptions
   { joRelatedDepth = configRelatedDepth cfg
   , joRelatedNodeLimit = configRelatedNodeLimit cfg
   , joCauseDetail  = configCauseDetail cfg
   }
+  where cfg = resolvedConfig rc
 
 -- | One label in the DTO. @line@\/@column@\/@length@ are 'Nothing' (JSON null)
 -- when the label is stale; @stale@ always reflects

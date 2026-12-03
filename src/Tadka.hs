@@ -27,6 +27,20 @@ module Tadka
   , SourceCode (..)
   , SomeSource (..)
   , someSource
+    -- * Line index
+    --
+    -- A source indexed by line, built once. Use it when you convert many
+    -- positions against one text (a compiler front end, a language server):
+    -- each lookup is then an array access instead of a scan. 'NamedSource'
+    -- keeps one internally; build your own to write an adapter or a
+    -- 'SourceCode' instance.
+  , LineIndex
+  , mkLineIndex
+  , indexLength
+  , indexLineCount
+  , lineTextRaw
+  , lineStartOffset
+  , locateOffset
     -- * Spans
     --
     -- Spans are the public position type; @Offset@\/@Length@ are the internal
@@ -104,6 +118,11 @@ module Tadka
   , withRelatedDepthLimit
   , withRelatedNodeLimit
   , withTabWidth
+  , TabWidth
+  , mkTabWidth
+  , clampTabWidth
+  , unTabWidth
+  , defaultTabWidth
   , withContextLines
   , withLabelPalette
   , withTarget
@@ -123,15 +142,39 @@ module Tadka
   , GraphicalOptions
   , NarratableOptions
   , JsonOptions
+    -- ** Settling a configuration
+    --
+    -- A renderer takes a 'ResolvedConfig': a 'Config' whose colour, Unicode and
+    -- hyperlink modes have all been decided. There is no way to build one with a
+    -- mode still @Auto@, so a renderer never has to guess.
+  , ResolvedConfig
+  , pureConfig
+  , resolveConfigFor
+  , resolvedConfig
   , selectRenderer
+    -- ** Rendering
   , render
+  , renderText
+  , toTerminalText
+  , stripSgr
   , reportDiagnostic
   , reportDiagnosticTo
   , renderDiagnosticTo
     -- * Derive macro
-  , DiagnosticSpec (..)
+  , DiagnosticSpec
+    ( specCode, specSeverity, specHelp, specUrl, specSourceField,
+      specLabelFields, specSecondaryLabelFields, specLabelCollectionFields,
+      specSecondaryLabelCollectionFields, specLabelCollectionFieldsWith,
+      specSecondaryLabelCollectionFieldsWith, specRelated, specCause, specId,
+      specMessage
+    )
   , defaultSpec
-    -- ** A flatter, declarative alternative to a 'defaultSpec' record update
+    -- ** Describing a type: one declarative style
+    --
+    -- Describe a type with 'diagnosticSpec' and the @diag*@ entries below. The
+    -- 'DiagnosticSpec' constructor is not exported, so a new field can never
+    -- break a spec; the field names remain available for a record update on
+    -- 'defaultSpec', which means the same thing.
   , SpecEntry
   , diagnosticSpec
   , diagCode
@@ -152,7 +195,16 @@ module Tadka
   , deriveDiagnostic
   , DiagnosticSumSpec
   , deriveDiagnosticSum
-    -- * Generics label-wiring (context only)
+    -- * Deriving without Template Haskell
+    --
+    -- @deriving Diagnostic via ViaGeneric T@ builds the instance from the
+    -- record's 'GHC.Generics.Generic' structure (one source field, one or more
+    -- span fields, each labelled with its field name) and a small
+    -- 'DiagnosticMeta' instance (the message, and optionally code, severity,
+    -- help and URL). The shape is checked at compile time. 'genericContext'
+    -- is the same label-wiring on its own, for a hand-written instance.
+  , ViaGeneric (..)
+  , DiagnosticMeta (..)
   , genericContext
     -- * Diagnostic codes
   , DiagnosticCode
@@ -179,8 +231,12 @@ import Tadka.Internal.Config
 import Tadka.Internal.Context
 import Tadka.Internal.Diagnostic
 import Tadka.Internal.Exception
-import Tadka.Internal.Generics (genericContext)
+import Tadka.Internal.Generics (DiagnosticMeta (..), ViaGeneric (..), genericContext)
+import Tadka.Internal.LineIndex
+import Tadka.Internal.Highlight (stripSgr)
+import Tadka.Internal.Output (toTerminalText)
 import Tadka.Internal.Render
+import Tadka.Internal.Terminal (ResolvedConfig, pureConfig, resolveConfigFor, resolvedConfig)
 import Tadka.Internal.Renderer.Graphical (GraphicalOptions)
 import Tadka.Internal.Renderer.Json (JsonOptions)
 import Tadka.Internal.Renderer.Narratable (NarratableOptions)

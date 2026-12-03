@@ -17,9 +17,6 @@ module Hyperlink (group) where
 import           Data.Text                  (Text)
 import qualified Data.Text                  as T
 import           Prettyprinter               (pretty)
-import           Prettyprinter.Render.Text  (renderStrict)
-import           Prettyprinter              (LayoutOptions (..), PageWidth (Unbounded),
-                                             layoutPretty)
 
 import           Hedgehog                   (Group (..), Gen, Property, forAll, property,
                                              withTests, (===), assert)
@@ -110,9 +107,9 @@ rightOrErr = either (error . show) id
 
 renderGfx :: HyperlinkMode -> HD -> Text
 renderGfx hm d =
-  case selectRenderer (withColorMode ColorNever (withUnicodeMode UnicodeAlways
+  case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways
                          (withHyperlinkMode hm (withTarget TGraphical defaultConfig)))) of
-    SomeRenderer r@(Graphical _) -> renderStrict (layoutPretty (LayoutOptions Unbounded) (render r d))
+    SomeRenderer r@(Graphical _) -> renderText r d
     _                            -> ""
 
 esc :: Char

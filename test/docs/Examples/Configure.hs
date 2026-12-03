@@ -13,7 +13,7 @@ myConfig =
   $ withUnicodeMode UnicodeAlways
   $ withHyperlinkMode HyperlinkAlways
   $ withContextLines 3
-  $ withTabWidth 4
+  $ withTabWidth (clampTabWidth 4)
   $ withRelatedDepthLimit 5
   $ withTarget TGraphical
   $ defaultConfig

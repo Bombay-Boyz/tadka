@@ -43,8 +43,8 @@ import qualified Data.Text        as T
 import           GHC.Types.SrcLoc (SrcSpan (..), srcSpanEndCol, srcSpanEndLine,
                                    srcSpanStartCol, srcSpanStartLine)
 
-import           Tadka            (Span, mkSpan)
-import           Tadka.Internal.LineIndex (LineIndex, lineStartOffset, lineTextRaw, mkLineIndex)
+import           Tadka            (LineIndex, Span, lineStartOffset, lineTextRaw,
+                                   mkLineIndex, mkSpan)
 
 -- | Why a 'SrcSpan' could not be converted.
 data SrcSpanConvError
