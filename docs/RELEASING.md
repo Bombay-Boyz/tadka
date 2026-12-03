@@ -20,7 +20,7 @@ builds and tests on its own. Follow the steps in order.
    Haddock, `package` (the source distribution builds and tests from the
    unpacked tarball), and the macOS job. Promote `format`, `lower-bounds` and
    Windows from reporting to blocking once they have been green.
-7. **Tag** the merge commit, signed and annotated: `git tag -s -a vX.Y.Z.W -m
+7. **Tag** the merge commit, annotated: `git tag -a vX.Y.Z.W -m
    "tadka X.Y.Z.W"`, then push the tag.
 8. **Publish a candidate first:** `cabal sdist`, upload to Hackage as a
    candidate, check the rendered documentation, then publish.
