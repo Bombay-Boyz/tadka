@@ -1,6 +1,9 @@
 #!/bin/sh
 # Validate every JSON golden fixture against schema/diagnostic.schema.json.
-# Needs python3 and the `jsonschema` package (pip install jsonschema).
+# Needs python3 and the `jsonschema` package. Where the system Python refuses
+# `pip install` (Debian, Ubuntu), use a virtual environment:
+#   python3 -m venv /tmp/schema-venv && /tmp/schema-venv/bin/pip install jsonschema
+#   PATH=/tmp/schema-venv/bin:$PATH sh tools/check-json-schema.sh
 set -eu
 cd "$(dirname "$0")/.."
 python3 - <<'PY'

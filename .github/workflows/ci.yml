@@ -93,8 +93,10 @@ jobs:
       - name: JSON Schema
         if: matrix.ghc == '9.14.1'
         run: |
-          python3 -m pip install --quiet jsonschema
-          sh tools/check-json-schema.sh
+          # A virtual environment: system Pythons refuse a system-wide pip install.
+          python3 -m venv "$RUNNER_TEMP/schema-venv"
+          "$RUNNER_TEMP/schema-venv/bin/pip" install --quiet jsonschema
+          PATH="$RUNNER_TEMP/schema-venv/bin:$PATH" sh tools/check-json-schema.sh
 
   # ---------------------------------------------------------------------------
   # Lint. The library code is HLint-clean, so this is a hard gate.

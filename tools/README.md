@@ -17,7 +17,8 @@ Developer tooling that is **not** part of the published package.
   at the splice site, rather than compiling or failing for the wrong reason.
   Run: `sh tools/check-compile-fail.sh`. Wired into `make test` and CI.
 - `check-json-schema.sh` — validates the JSON golden fixtures against
-  `schema/diagnostic.schema.json` (needs `python3` and `pip install jsonschema`).
+  `schema/diagnostic.schema.json` (needs `python3` and the `jsonschema` package; in a virtual environment if your
+  system Python refuses `pip install`, see the comment at the top of the script).
   Run: `sh tools/check-json-schema.sh`.
 - `check-haddock-coverage.sh` — fails unless every export of the public `Tadka`
   module is documented. Run: `sh tools/check-haddock-coverage.sh`.
