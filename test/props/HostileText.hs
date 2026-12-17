@@ -19,7 +19,7 @@ import qualified Hedgehog.Range             as Range
 
 import           RenderUtil                 (plainConfig, renderG, renderN, rightOrErr)
 import           Tadka
-import           Tadka.Internal.Sanitize    (escapeInline, isHostile, neutraliseSourceChar)
+import           Tadka.Internal.Sanitize    (escapeInline, isHostile, neutraliseSourceChar, neutraliseSourceText)
 
 group :: Group
 group = Group "hostile text"
@@ -29,6 +29,7 @@ group = Group "hostile text"
   , ("a source name is escaped visibly, not dropped",                                   prop_nameVisible)
   , ("escapeInline output contains no hostile character",                               prop_escapeInlineClean)
   , ("neutraliseSourceChar is one-for-one and keeps tabs",                              prop_neutraliseOneForOne)
+  , ("invisible characters that ordinary text needs are kept",                          prop_legitimateInvisiblesKept)
   ]
 
 -- | Characters that start a terminal escape sequence, reorder displayed text, or
@@ -40,6 +41,7 @@ hostileChars =
   , '\x202A', '\x202B', '\x202C', '\x202D', '\x202E'
   , '\x2066', '\x2067', '\x2068', '\x2069'
   , '\x2028', '\x2029'
+  , '\x200B', '\x2060', '\x2061', '\x2062', '\x2063', '\x2064'
   ]
 
 -- | Text biased toward the characters above, mixed with ordinary ones.
@@ -134,3 +136,13 @@ instance Diagnostic SnippetDemo where
   message _ = pretty ("problem" :: Text)
   context (SnippetDemo src sp) =
     mkContextDegrading src (Labeled sp Primary Nothing :| [])
+
+-- | Emoji joiners, flag tag sequences, a byte-order mark, a soft hyphen and an
+-- Arabic number sign are ordinary text; neutralising them would corrupt it.
+prop_legitimateInvisiblesKept :: Property
+prop_legitimateInvisiblesKept = withTests 1 . property $ do
+  let family  = "\x1F468\x200D\x1F469\x200D\x1F467"
+      england = "\x1F3F4\xE0067\xE0062\xE0065\xE006E\xE0067\xE007F"
+      others  = "\xFEFF" <> "co\xAD" <> "op" <> "\x0600" <> "1" <> "\x200C"
+      txt     = family <> england <> others :: Text
+  neutraliseSourceText txt === txt

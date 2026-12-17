@@ -1,8 +1,8 @@
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Terminal-capability resolution (pure) and ANSI colour application
--- (post-v1 hardening). The resolver proofs pin exactly how @Auto@ modes become
+-- | Terminal-capability resolution (pure) and ANSI colour application. The
+-- resolver proofs pin exactly how @Auto@ modes become
 -- concrete; the colour proofs pin that colour adds only ANSI (and a uniform
 -- caret glyph), never structural change — so plain output stays plain.
 module TermColor (group) where

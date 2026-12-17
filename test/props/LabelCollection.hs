@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 
--- | Collection labels in @deriveDiagnostic@ (post-v1 hardening item 3): a
+-- | Collection labels in @deriveDiagnostic@: a
 -- single @[Span]@-typed field expands, at runtime, to one label per element —
 -- for a variable number of same-kind occurrences (every prior declaration of
 -- a name, every match of a banned pattern) known only when the diagnostic is

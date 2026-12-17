@@ -94,7 +94,7 @@ common implementation
                     Tadka.Internal.Highlight
                     Tadka.Internal.Width.Table
   -- Dependency pins widened for multi-GHC support: GHC 9.6.7 through 9.14.1
-  --. `array` backs the width table's binary-searched
+  -- `array` backs the width table's binary-searched
   -- ranges; `network-uri` validates absolute URLs.
   --
   -- `base` and `template-haskell` are the two bounds tied directly to GHC's

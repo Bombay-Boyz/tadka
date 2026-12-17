@@ -35,16 +35,16 @@ jobs:
       matrix:
         ghc: ['9.6.7', '9.8.4', '9.10.3', '9.12.4', '9.14.1']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ matrix.ghc }}
           cabal-version: ${{ env.CABAL_VERSION }}
 
       - name: Cache Cabal store
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cabal/packages
@@ -99,15 +99,30 @@ jobs:
           PATH="$RUNNER_TEMP/schema-venv/bin:$PATH" sh tools/check-json-schema.sh
 
   # ---------------------------------------------------------------------------
-  # Lint, with the prebuilt HLint release (nothing to compile). The library code
-  # is HLint-clean with the version it was developed against; a newer HLint can
-  # add hints, so this reports without blocking until it has been green once.
+  # Repository hygiene: no build output, review artefacts, oversized files or
+  # development-process notes in the tracked tree, and every property-test
+  # module registered. Needs no compiler, so it runs first and fails fast.
+  # ---------------------------------------------------------------------------
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Tracked tree is clean
+        run: sh tools/check-tree-clean.sh
+
+      - name: Property-test modules are registered
+        run: sh tools/check-test-modules.sh
+
+  # ---------------------------------------------------------------------------
+  # Lint, with the prebuilt HLint release (nothing to compile). The code is
+  # HLint-clean (no hints on `src`, `interop`, `tadka-highlight/src` and
+  # `tools`), so any hint fails the build.
   # ---------------------------------------------------------------------------
   lint:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: HLint
         run: |
@@ -122,16 +137,16 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
 
       - name: Cache tool installs
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/bin
           key: format-tools-${{ runner.os }}-${{ env.LATEST_GHC }}-ormolu
@@ -152,10 +167,10 @@ jobs:
   haddock:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -174,10 +189,10 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -213,10 +228,10 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.OLDEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -243,10 +258,10 @@ jobs:
           - os: windows-latest
             experimental: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -273,16 +288,16 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
 
       - name: Cache Cabal store
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cabal/packages
@@ -302,10 +317,10 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -320,10 +335,10 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@v2
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
         with:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
@@ -337,7 +352,7 @@ jobs:
           find dist-newstyle -type d -name html -path '*hpc*' -exec cp -r {} coverage/ \; || true
 
       - name: Upload coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: hpc-coverage
           path: coverage

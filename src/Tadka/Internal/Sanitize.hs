@@ -14,7 +14,17 @@
 --   escape sequences;
 -- * the bidirectional formatting characters (U+061C, U+200E, U+200F,
 --   U+202A to U+202E, U+2066 to U+2069) behind the \"Trojan Source\" attack
---   (CVE-2021-42574), and the line and paragraph separators U+2028 and U+2029.
+--   (CVE-2021-42574), the line and paragraph separators U+2028 and U+2029,
+--   and the characters that display as nothing at all and so let a line say
+--   something other than what it appears to say: the zero-width space U+200B
+--   and the word joiner and invisible operators U+2060 to U+2064.
+--
+-- Some invisible characters are deliberately /not/ hostile, because ordinary
+-- text needs them: the zero-width joiner and non-joiner (U+200D, U+200C: emoji
+-- sequences, Indic and Arabic scripts), the Unicode tag characters (U+E0020 to
+-- U+E007F: the flags of England, Scotland and Wales are tag sequences), the
+-- soft hyphen, the Arabic number signs, and the byte-order mark U+FEFF, which
+-- many files carry as their first character.
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Sanitize
@@ -39,6 +49,8 @@ isHostile c =
   || (c >= '\x202A' && c <= '\x202E')
   || (c >= '\x2066' && c <= '\x2069')
   || c == '\x2028' || c == '\x2029'
+  || c == '\x200B'
+  || (c >= '\x2060' && c <= '\x2064')
 
 -- | Make one character of /source text/ safe to print. One for one: a hostile
 -- character becomes U+FFFD and nothing else changes length, so character

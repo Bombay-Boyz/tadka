@@ -116,18 +116,15 @@ defaultSpec = DiagnosticSpec
 -- === A flatter, declarative builder, as a lower-risk alternative to a =====
 -- === hand-rolled QuasiQuoter ===============================================
 --
--- The review this fix answers suggested "a QuasiQuoter closer to miette's
--- @#[diagnostic(...)]@ block" as one way to narrow the gap between tadka's
--- authoring experience and Rust's co-located attributes. A hand-written TH
--- QuasiQuoter is a custom parser with no compiler to check it against in
--- this environment, so it was deliberately not attempted here (see the
--- project's own "do not hallucinate" discipline) — the risk of a subtly
--- wrong parser is strictly higher than a builder made of plain, ordinarily
--- typechecked functions. 'diagnosticSpec' and the 'diag*' combinators below
--- are exactly that: no custom parsing, just a flatter, list-of-directives
--- surface over the same 'DiagnosticSpec' record, so the one-field-at-a-time
--- authoring experience reads closer to a co-located attribute list without
--- introducing any new syntax GHC itself doesn't already parse.
+-- Design note: a QuasiQuoter closer to miette's @#[diagnostic(...)]@ block
+-- would narrow the gap between tadka's authoring experience and Rust's
+-- co-located attributes, but it would be a hand-written parser, and a subtly
+-- wrong parser is a worse failure than a builder made of ordinary,
+-- type-checked functions. 'diagnosticSpec' and the 'diag*' combinators below
+-- are that builder: no custom parsing, just a flat list of directives over
+-- the same 'DiagnosticSpec' record, so authoring one field at a time reads
+-- like a co-located attribute list without any syntax GHC does not already
+-- parse.
 
 -- | One directive in a 'diagnosticSpec' list: a single field of
 -- 'DiagnosticSpec' to set (scalar fields) or append to (the label/collection

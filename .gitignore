@@ -1,4 +1,3 @@
-dist-newstyle/
 *.hi
 *.o
 .ghc.environment.*
@@ -8,3 +7,4 @@ tools/.ucd-cache/
 dist-newstyle/
 verify-report*.txt
 docs-output-current.txt
+dist-*/
