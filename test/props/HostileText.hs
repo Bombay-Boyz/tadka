@@ -7,50 +7,76 @@
 -- is checked for the characters that start an escape sequence or reorder text.
 module HostileText (group) where
 
-import           Data.Char                  (isControl)
-import           Data.List.NonEmpty         (NonEmpty (..))
-import           Data.Text                  (Text)
-import qualified Data.Text                  as T
-import           Prettyprinter              (pretty)
-
-import           Hedgehog
-import qualified Hedgehog.Gen               as Gen
-import qualified Hedgehog.Range             as Range
-
-import           RenderUtil                 (plainConfig, renderG, renderN, rightOrErr)
-import           Tadka
-import           Tadka.Internal.Sanitize    (escapeInline, isHostile, neutraliseSourceChar, neutraliseSourceText)
+import Data.Char (isControl)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
+import Data.Text qualified as T
+import Hedgehog
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Prettyprinter (pretty)
+import RenderUtil (plainConfig, renderG, renderN, rightOrErr)
+import Tadka
+import Tadka.Internal.Sanitize (escapeInline, isHostile, neutraliseSourceChar, neutraliseSourceText)
 
 group :: Group
-group = Group "hostile text"
-  [ ("no escape or bidi character survives in a source name (graphical, narratable)", prop_nameSafe)
-  , ("none survives in a message, a source name or a source line",                      prop_noHostileCharsInOutput)
-  , ("a source line keeps its width: carets do not move",                               prop_caretsStayPut)
-  , ("a source name is escaped visibly, not dropped",                                   prop_nameVisible)
-  , ("escapeInline output contains no hostile character",                               prop_escapeInlineClean)
-  , ("neutraliseSourceChar is one-for-one and keeps tabs",                              prop_neutraliseOneForOne)
-  , ("invisible characters that ordinary text needs are kept",                          prop_legitimateInvisiblesKept)
-  ]
+group =
+  Group
+    "hostile text"
+    [ ("no escape or bidi character survives in a source name (graphical, narratable)", prop_nameSafe),
+      ("none survives in a message, a source name or a source line", prop_noHostileCharsInOutput),
+      ("a source line keeps its width: carets do not move", prop_caretsStayPut),
+      ("a source name is escaped visibly, not dropped", prop_nameVisible),
+      ("escapeInline output contains no hostile character", prop_escapeInlineClean),
+      ("neutraliseSourceChar is one-for-one and keeps tabs", prop_neutraliseOneForOne),
+      ("invisible characters that ordinary text needs are kept", prop_legitimateInvisiblesKept)
+    ]
 
 -- | Characters that start a terminal escape sequence, reorder displayed text, or
 -- break a line: ESC, the single-byte CSI, bidi controls, line/paragraph separators.
 hostileChars :: [Char]
 hostileChars =
-  [ '\ESC', '\x9b', '\x9d', '\BEL', '\NUL', '\DEL', '\r', '\t'
-  , '\x061C', '\x200E', '\x200F'
-  , '\x202A', '\x202B', '\x202C', '\x202D', '\x202E'
-  , '\x2066', '\x2067', '\x2068', '\x2069'
-  , '\x2028', '\x2029'
-  , '\x200B', '\x2060', '\x2061', '\x2062', '\x2063', '\x2064'
+  [ '\ESC',
+    '\x9b',
+    '\x9d',
+    '\BEL',
+    '\NUL',
+    '\DEL',
+    '\r',
+    '\t',
+    '\x061C',
+    '\x200E',
+    '\x200F',
+    '\x202A',
+    '\x202B',
+    '\x202C',
+    '\x202D',
+    '\x202E',
+    '\x2066',
+    '\x2067',
+    '\x2068',
+    '\x2069',
+    '\x2028',
+    '\x2029',
+    '\x200B',
+    '\x2060',
+    '\x2061',
+    '\x2062',
+    '\x2063',
+    '\x2064'
   ]
 
 -- | Text biased toward the characters above, mixed with ordinary ones.
 genHostile :: Range Int -> Gen Text
-genHostile r = Gen.text r (Gen.frequency
-  [ (4, Gen.element hostileChars)
-  , (3, Gen.alphaNum)
-  , (1, Gen.unicode)
-  ])
+genHostile r =
+  Gen.text
+    r
+    ( Gen.frequency
+        [ (4, Gen.element hostileChars),
+          (3, Gen.alphaNum),
+          (1, Gen.unicode)
+        ]
+    )
 
 -- | Nothing in the output may start an escape sequence or reorder text. A
 -- newline is legitimate (the report is several lines); everything else that
@@ -116,19 +142,26 @@ prop_caretsStayPut :: Property
 prop_caretsStayPut = withTests 100 . property $ do
   -- Width-1 characters only: a tab expands by tab stop and CJK is double width,
   -- neither of which is what is under test.
-  pre <- forAll (Gen.text (Range.linear 0 10)
-                   (Gen.frequency [ (4, Gen.element (filter (/= '\t') hostileChars))
-                                  , (3, Gen.alphaNum) ]))
+  pre <-
+    forAll
+      ( Gen.text
+          (Range.linear 0 10)
+          ( Gen.frequency
+              [ (4, Gen.element (filter (/= '\t') hostileChars)),
+                (3, Gen.alphaNum)
+              ]
+          )
+      )
   let ordinary = T.replicate (T.length pre) "x"
-      src t    = rightOrErr (mkNamedSource "f.hs" (t <> "TARGET\n"))
-      span'    = rightOrErr (mkSpan (T.length pre) 6)
-      diag t   = SnippetDemo (src t) span'
+      src t = rightOrErr (mkNamedSource "f.hs" (t <> "TARGET\n"))
+      span' = rightOrErr (mkSpan (T.length pre) 6)
+      diag t = SnippetDemo (src t) span'
       caretCol out = T.length (T.takeWhile (/= '^') (lastCaretLine out))
   caretCol (renderG plainConfig (diag pre)) === caretCol (renderG plainConfig (diag ordinary))
   where
     lastCaretLine out = case filter (T.any (== '^')) (T.lines out) of
       (l : _) -> l
-      []      -> ""
+      [] -> ""
 
 data SnippetDemo = SnippetDemo NamedSource Span
 
@@ -141,8 +174,8 @@ instance Diagnostic SnippetDemo where
 -- Arabic number sign are ordinary text; neutralising them would corrupt it.
 prop_legitimateInvisiblesKept :: Property
 prop_legitimateInvisiblesKept = withTests 1 . property $ do
-  let family  = "\x1F468\x200D\x1F469\x200D\x1F467"
+  let family = "\x1F468\x200D\x1F469\x200D\x1F467"
       england = "\x1F3F4\xE0067\xE0062\xE0065\xE006E\xE0067\xE007F"
-      others  = "\xFEFF" <> "co\xAD" <> "op" <> "\x0600" <> "1" <> "\x200C"
-      txt     = family <> england <> others :: Text
+      others = "\xFEFF" <> "co\xAD" <> "op" <> "\x0600" <> "1" <> "\x200C"
+      txt = family <> england <> others :: Text
   neutraliseSourceText txt === txt

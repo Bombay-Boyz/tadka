@@ -5,17 +5,18 @@
 -- rendering the value, in every renderer.
 module InstanceLaws (group) where
 
-import           Hedgehog
-
-import           GenDiag               (genGD)
-import           RenderUtil            (plainConfig, renderG, renderJ, renderN)
-import           Tadka
+import GenDiag (genGD)
+import Hedgehog
+import RenderUtil (plainConfig, renderG, renderJ, renderN)
+import Tadka
 
 group :: Group
-group = Group "wrapper instances"
-  [ ("rendering SomeDiagnostic e equals rendering e (all renderers)", prop_someIsTransparent)
-  , ("rendering DiagnosticException equals rendering what it wraps",  prop_exceptionIsTransparent)
-  ]
+group =
+  Group
+    "wrapper instances"
+    [ ("rendering SomeDiagnostic e equals rendering e (all renderers)", prop_someIsTransparent),
+      ("rendering DiagnosticException equals rendering what it wraps", prop_exceptionIsTransparent)
+    ]
 
 prop_someIsTransparent :: Property
 prop_someIsTransparent = withTests 100 . property $ do

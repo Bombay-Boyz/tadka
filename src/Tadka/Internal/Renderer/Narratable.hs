@@ -10,49 +10,70 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Renderer.Narratable
-  ( NarratableOptions (..)
-  , narratableOptions
-  , renderNarratable
-  , toProseMarker
-  ) where
+  ( NarratableOptions (..),
+    narratableOptions,
+    renderNarratable,
+    toProseMarker,
+  )
+where
 
-import qualified Data.List.NonEmpty                    as NE
-import           Data.Text                             (Text)
-import qualified Data.Text                             as T
-import           Numeric.Natural                       (Natural)
-import           Prettyprinter                         (Doc, LayoutOptions (..),
-                                                        PageWidth (Unbounded),
-                                                        layoutPretty)
-import           Prettyprinter.Render.Util.SimpleDocTree (renderSimplyDecorated, treeForm)
-
-import           Tadka.Internal.Ann                    (Ann (..))
-import           Tadka.Internal.Config                 (CauseDetail (..),
-                                                        configCauseDetail,
-                                                        configRelatedDepth,
-                                                        configRelatedNodeLimit)
-import           Tadka.Internal.Context                (Context, LabelKind (..),
-                                                        LabelState (..), Labeled (..),
-                                                        SourceGroup (..), contextSourceGroups)
-import           Tadka.Internal.Sanitize               (escapeInline, neutraliseLeafChar)
-import           Tadka.Internal.SourceCode             (SourceCode (..))
-import           Tadka.Internal.Terminal       (ResolvedConfig, resolvedConfig)
-import           Tadka.Internal.Diagnostic             (Diagnostic (..), SomeDiagnostic (..))
-import           Tadka.Internal.Related                (RelatedTree (..),
-                                                        TerminationReason (..), walkCauses,
-                                                        walkRelatedLimited)
-import           Tadka.Internal.Span                   (LineCol (..),
-                                                        StaleReason (..), resolvedStart,
-                                                        spanLength)
-import           Tadka.Internal.Types                  (Severity, SeverityLabels (..),
-                                                        severityLabels, unDiagnosticCode,
-                                                        unLength, unUrl)
+import Data.List.NonEmpty qualified as NE
+import Data.Text (Text)
+import Data.Text qualified as T
+import Numeric.Natural (Natural)
+import Prettyprinter
+  ( Doc,
+    LayoutOptions (..),
+    PageWidth (Unbounded),
+    layoutPretty,
+  )
+import Prettyprinter.Render.Util.SimpleDocTree (renderSimplyDecorated, treeForm)
+import Tadka.Internal.Ann (Ann (..))
+import Tadka.Internal.Config
+  ( CauseDetail (..),
+    configCauseDetail,
+    configRelatedDepth,
+    configRelatedNodeLimit,
+  )
+import Tadka.Internal.Context
+  ( Context,
+    LabelKind (..),
+    LabelState (..),
+    Labeled (..),
+    SourceGroup (..),
+    contextSourceGroups,
+  )
+import Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
+import Tadka.Internal.Related
+  ( RelatedTree (..),
+    TerminationReason (..),
+    walkCauses,
+    walkRelatedLimited,
+  )
+import Tadka.Internal.Sanitize (escapeInline, neutraliseLeafChar)
+import Tadka.Internal.SourceCode (SourceCode (..))
+import Tadka.Internal.Span
+  ( LineCol (..),
+    StaleReason (..),
+    resolvedStart,
+    spanLength,
+  )
+import Tadka.Internal.Terminal (ResolvedConfig, resolvedConfig)
+import Tadka.Internal.Types
+  ( Severity,
+    SeverityLabels (..),
+    severityLabels,
+    unDiagnosticCode,
+    unLength,
+    unUrl,
+  )
 
 -- | Resolved settings for the narratable handler (populated only by
 -- @selectRenderer@).
 data NarratableOptions = NarratableOptions
-  { noRelatedDepth :: Natural
-  , noRelatedNodeLimit :: Natural
-  , noCauseDetail  :: CauseDetail
+  { noRelatedDepth :: Natural,
+    noRelatedNodeLimit :: Natural,
+    noCauseDetail :: CauseDetail
   }
   deriving (Eq, Show)
 
@@ -60,49 +81,52 @@ data NarratableOptions = NarratableOptions
 -- place a 'NarratableOptions' is built, so a new option is added here and
 -- nowhere else.
 narratableOptions :: ResolvedConfig -> NarratableOptions
-narratableOptions rc = NarratableOptions
-  { noRelatedDepth = configRelatedDepth cfg
-  , noRelatedNodeLimit = configRelatedNodeLimit cfg
-  , noCauseDetail  = configCauseDetail cfg
-  }
-  where cfg = resolvedConfig rc
+narratableOptions rc =
+  NarratableOptions
+    { noRelatedDepth = configRelatedDepth cfg,
+      noRelatedNodeLimit = configRelatedNodeLimit cfg,
+      noCauseDetail = configCauseDetail cfg
+    }
+  where
+    cfg = resolvedConfig rc
 
 -- | How an 'Ann' is marked in prose. Inline code and file names are surrounded
 -- with quotes so they read as distinct tokens; emphasis and keywords carry no
 -- prose marker.
 toProseMarker :: Ann -> Text
-toProseMarker AnnCode     = "\""
+toProseMarker AnnCode = "\""
 toProseMarker AnnFilename = "\""
 toProseMarker AnnEmphasis = ""
-toProseMarker _           = ""   -- keywords, and the annotations only the graphical renderer produces
+toProseMarker _ = "" -- keywords, and the annotations only the graphical renderer produces
 
 -- | Render an annotated document to prose, wrapping each annotated span with
 -- its 'toProseMarker'.
 docToProse :: Doc Ann -> Text
 docToProse =
-    T.map flat . renderSimplyDecorated id wrap . treeForm . layoutPretty (LayoutOptions Unbounded)
-  where wrap ann inner = toProseMarker ann <> inner <> toProseMarker ann
-        flat = neutraliseLeafChar   -- one line per sentence; strip control and bidi characters
+  T.map flat . renderSimplyDecorated id wrap . treeForm . layoutPretty (LayoutOptions Unbounded)
+  where
+    wrap ann inner = toProseMarker ann <> inner <> toProseMarker ann
+    flat = neutraliseLeafChar -- one line per sentence; strip control and bidi characters
 
 -- | Render a diagnostic as screen-reader-friendly prose: sentences instead of
 -- box-drawing, one block per source, with no layout that depends on columns.
-renderNarratable :: Diagnostic e => NarratableOptions -> e -> Text
+renderNarratable :: (Diagnostic e) => NarratableOptions -> e -> Text
 renderNarratable opts e = T.intercalate "\n" (renderProse opts (SomeDiagnostic e))
 
 renderProse :: NarratableOptions -> SomeDiagnostic -> [Text]
 renderProse opts sd@(SomeDiagnostic e) =
-     headerSentence (severity e) (fmap unDiagnosticCode (code e)) (docToProse (message e))
-   : contextSentences (context e)
-  ++ helpSentences (fmap docToProse (help e)) (fmap unUrl (url e))
-  ++ causeSentences opts (noCauseDetail opts) (walkCauses (noRelatedDepth opts) sd)
-  ++ relatedSentences opts (walkRelatedOf opts sd)
+  headerSentence (severity e) (fmap unDiagnosticCode (code e)) (docToProse (message e))
+    : contextSentences (context e)
+    ++ helpSentences (fmap docToProse (help e)) (fmap unUrl (url e))
+    ++ causeSentences opts (noCauseDetail opts) (walkCauses (noRelatedDepth opts) sd)
+    ++ relatedSentences opts (walkRelatedOf opts sd)
 
 -- === Header ===============================================================
 
 headerSentence :: Severity -> Maybe Text -> Text -> Text
 headerSentence sev mcode msg = prefix <> " " <> codeClause <> msg <> "."
   where
-    prefix     = severityNarratablePrefix (severityLabels sev)     -- e.g. "Error,"
+    prefix = severityNarratablePrefix (severityLabels sev) -- e.g. "Error,"
     codeClause = maybe "" (\c -> "code " <> c <> ": ") mcode
 
 -- === Context (location, source, labels) ===================================
@@ -121,40 +145,49 @@ groupSentences :: SourceGroup -> [Text]
 groupSentences (SourceGroup src labels) = locationSentence ++ labelReadouts
   where
     indexed = NE.toList labels
-    oks     = [ (k, rs) | Labeled (LabelOk rs) k _ <- indexed ]
+    oks = [(k, rs) | Labeled (LabelOk rs) k _ <- indexed]
 
     -- The source name is untrusted display text; escape it, visibly.
     shownName = escapeInline (scName src)
 
-    locRs = case [ rs | (Primary, rs) <- oks ] of
-      (rs:_) -> Just rs
-      []     -> case oks of ((_, rs):_) -> Just rs; _ -> Nothing
+    locRs = case [rs | (Primary, rs) <- oks] of
+      (rs : _) -> Just rs
+      [] -> case oks of ((_, rs) : _) -> Just rs; _ -> Nothing
     locationSentence = case locRs of
-      Just rs -> [ "Location: " <> shownName
-                     <> ", line "   <> tshow (lcLine (resolvedStart rs))
-                     <> ", column " <> tshow (lcColumn (resolvedStart rs)) <> "." ]
-      Nothing -> [ "Location: " <> shownName <> "." ]
+      Just rs ->
+        [ "Location: "
+            <> shownName
+            <> ", line "
+            <> tshow (lcLine (resolvedStart rs))
+            <> ", column "
+            <> tshow (lcColumn (resolvedStart rs))
+            <> "."
+        ]
+      Nothing -> ["Location: " <> shownName <> "."]
 
     labelReadouts = concatMap readout indexed
     readout (Labeled (LabelOk rs) k txt) =
-      [ "Source line " <> tshow n <> ": \"" <> lineTextAt src n <> "\"."
-      , leadIn k <> colClause <> labeled ]
+      [ "Source line " <> tshow n <> ": \"" <> lineTextAt src n <> "\".",
+        leadIn k <> colClause <> labeled
+      ]
       where
-        n       = lcLine (resolvedStart rs)
-        startC  = lcColumn (resolvedStart rs)
-        effLen  = max 1 (unLength (spanLength rs))
-        endC    = startC + effLen - 1
-        colClause | startC == endC = "column " <> tshow startC
-                  | otherwise      = "columns " <> tshow startC <> " through " <> tshow endC
+        n = lcLine (resolvedStart rs)
+        startC = lcColumn (resolvedStart rs)
+        effLen = max 1 (unLength (spanLength rs))
+        endC = startC + effLen - 1
+        colClause
+          | startC == endC = "column " <> tshow startC
+          | otherwise = "columns " <> tshow startC <> " through " <> tshow endC
         labeled = maybe "." (\t -> ", labeled: " <> docToProse t <> ".") txt
-    readout (Labeled (LabelStale reason) _ txt) = [ staleSentence reason txt ]
+    readout (Labeled (LabelStale reason) _ txt) = [staleSentence reason txt]
 
-    leadIn Primary   = "The problem is at "
+    leadIn Primary = "The problem is at "
     leadIn Secondary = "Related context is at "
 
 staleSentence :: StaleReason -> Maybe (Doc Ann) -> Text
 staleSentence reason txt =
-  "A labeled position could not be shown because " <> reasonText reason
+  "A labeled position could not be shown because "
+    <> reasonText reason
     <> maybe "." (\t -> ", labeled: " <> docToProse t <> ".") txt
   where
     reasonText SpanOutOfBounds = "the span is out of bounds for the current source"
@@ -163,32 +196,32 @@ staleSentence reason txt =
 
 helpSentences :: Maybe Text -> Maybe Text -> [Text]
 helpSentences mhelp murl =
-     [ "Help: " <> h             | Just h <- [mhelp] ]
-  ++ [ "More information: " <> u | Just u <- [murl] ]
+  ["Help: " <> h | Just h <- [mhelp]]
+    ++ ["More information: " <> u | Just u <- [murl]]
 
 -- === Related ==============================================================
 
 relatedSentences :: NarratableOptions -> RelatedTree -> [Text]
 relatedSentences opts (RelatedTree rootDiag children term) =
-     concatMap (relatedChild opts) children
-  ++ truncationNote term (numRelated rootDiag)
+  concatMap (relatedChild opts) children
+    ++ truncationNote term (numRelated rootDiag)
 
 relatedChild :: NarratableOptions -> RelatedTree -> [Text]
 relatedChild opts (RelatedTree childDiag kids term) = case term of
-  CycleOmitted -> [ "A related diagnostic was omitted because it forms a cycle." ]
+  CycleOmitted -> ["A related diagnostic was omitted because it forms a cycle."]
   _ ->
-       ("Related: " <> summaryProse childDiag <> ".")
-       -- Same call, same shape, as 'renderProse': a related diagnostic's own
-       -- cause chain reads exactly as the root's would, just nested here.
-     : causeSentences opts CauseSummary (walkCauses (noRelatedDepth opts) childDiag)
-    ++ concatMap (relatedChild opts) kids
-    ++ truncationNote term (numRelated childDiag)
+    ("Related: " <> summaryProse childDiag <> ".")
+      -- Same call, same shape, as 'renderProse': a related diagnostic's own
+      -- cause chain reads exactly as the root's would, just nested here.
+      : causeSentences opts CauseSummary (walkCauses (noRelatedDepth opts) childDiag)
+      ++ concatMap (relatedChild opts) kids
+      ++ truncationNote term (numRelated childDiag)
 
 truncationNote :: TerminationReason -> Int -> [Text]
 truncationNote DepthTruncated n =
-  [ tshow n <> " more related diagnostic" <> plural n <> " omitted at the depth limit." ]
+  [tshow n <> " more related diagnostic" <> plural n <> " omitted at the depth limit."]
 truncationNote BudgetTruncated _ =
-  [ "Further related diagnostics were omitted at the size limit." ]
+  ["Further related diagnostics were omitted at the size limit."]
 truncationNote _ _ = []
 
 -- | The related walk, with the configured depth and node limits.
@@ -211,22 +244,23 @@ plural _ = "s were"
 -- keeps the amount of prose bounded (see @causeLinesFor@ there).
 causeSentences :: NarratableOptions -> CauseDetail -> [SomeDiagnostic] -> [Text]
 causeSentences opts detail cs = case detail of
-  CauseFull    -> concatMap fullCause cs
+  CauseFull -> concatMap fullCause cs
   CauseSummary -> map summary cs
   where
     summary c = "Caused by: " <> summaryProse c <> "."
 
     fullCause c@(SomeDiagnostic ce) =
-         summary c
-       : contextSentences (context ce)
-      ++ helpSentences (fmap docToProse (help ce)) (fmap unUrl (url ce))
-      ++ relatedSentences opts (walkRelatedOf opts c)
+      summary c
+        : contextSentences (context ce)
+        ++ helpSentences (fmap docToProse (help ce)) (fmap unUrl (url ce))
+        ++ relatedSentences opts (walkRelatedOf opts c)
 
 summaryProse :: SomeDiagnostic -> Text
 summaryProse (SomeDiagnostic e) = case code e of
-  Just c  -> unDiagnosticCode c <> " \x2014 " <> msg    -- em dash
+  Just c -> unDiagnosticCode c <> " \x2014 " <> msg -- em dash
   Nothing -> msg
-  where msg = docToProse (message e)
+  where
+    msg = docToProse (message e)
 
 numRelated :: SomeDiagnostic -> Int
 numRelated (SomeDiagnostic e) = length (related e)
@@ -234,10 +268,10 @@ numRelated (SomeDiagnostic e) = length (related e)
 -- === Helpers ==============================================================
 
 -- | Text of source line @n@ (1-based), fetched as a one-line window. Total.
-lineTextAt :: SourceCode a => a -> Int -> Text
+lineTextAt :: (SourceCode a) => a -> Int -> Text
 lineTextAt src n = case scLines src (n, n) of
   ((_, t) : _) -> T.map neutraliseLeafChar t
-  []           -> ""
+  [] -> ""
 
-tshow :: Show a => a -> Text
+tshow :: (Show a) => a -> Text
 tshow = T.pack . show

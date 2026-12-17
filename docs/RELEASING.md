@@ -38,3 +38,13 @@ Never rewrite a published tag or history. A mistake is fixed by a new release.
   a directory matching `dist-*/`, which `.gitignore` covers; CI job `hygiene`
   fails the build if such files are tracked.
 - Before pushing a release tag, run `make check-tree`.
+
+## CI jobs that do not block yet
+
+- `coverage` runs `tools/coverage.sh` and enforces a minimum. It reports without blocking until it has been green once on `main`; then delete its `continue-on-error: true` line.
+- `lower-bounds` and the macOS and Windows platform jobs: see the comments on each job in `.github/workflows/ci.yml` for when they become blocking.
+
+## Unicode data
+
+Move the width table to a new Unicode release with `sh tools/bump-ucd.sh X.Y.Z`, review the diff of `Table.hs` and `tools/ucd-checksums.txt`, run `make test`, and commit.
+

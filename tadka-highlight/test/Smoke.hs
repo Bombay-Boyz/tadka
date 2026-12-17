@@ -2,14 +2,14 @@
 
 -- The README's highlighting example, built and run: a Haskell source line is
 -- coloured, and the text of the line is unchanged.
-import           Control.Monad                  (unless)
-import           Data.List.NonEmpty             (NonEmpty (..))
-import qualified Data.Text                      as T
-import           Skylighting                    (pygments)
-import           System.Exit                    (exitFailure)
-import           System.IO                      (stdout)
-import           Tadka
-import           Tadka.Highlight.Skylighting    (skylightingAuto)
+import Control.Monad (unless)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text qualified as T
+import Skylighting (pygments)
+import System.Exit (exitFailure)
+import System.IO (stdout)
+import Tadka
+import Tadka.Highlight.Skylighting (skylightingAuto)
 
 config :: Config
 config = withHighlighter (skylightingAuto pygments) defaultConfig
@@ -27,7 +27,7 @@ main = do
       cfg = withColorMode ColorAlways (withUnicodeMode UnicodeAlways config)
   out <- renderDiagnosticTo stdout cfg (Demo src)
   let coloured = "\ESC[" `T.isInfixOf` out
-      intact   = "total" `T.isInfixOf` out
+      intact = "total" `T.isInfixOf` out
   unless (coloured && intact) $ do
     putStrLn "highlighting did not colour the snippet"
     exitFailure

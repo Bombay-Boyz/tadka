@@ -1,62 +1,68 @@
-{-# LANGUAGE TemplateHaskellQuotes #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-
+{-# LANGUAGE TemplateHaskellQuotes #-}
 
 module Tadka.Internal.Types
   ( -- * Offsets and lengths
-    Offset
-  , unOffset
-  , mkOffset
-  , OffsetError (..)
-  , Length
-  , unLength
-  , mkLength
-  , LengthError (..)
+    Offset,
+    unOffset,
+    mkOffset,
+    OffsetError (..),
+    Length,
+    unLength,
+    mkLength,
+    LengthError (..),
+
     -- * Positions
-  , LineCol (..)
+    LineCol (..),
+
     -- * Named source
-  , NamedSource
-  , sourceName
-  , sourceText
-  , namedSourceIndex
-  , mkNamedSource
-  , SourceError (..)
+    NamedSource,
+    sourceName,
+    sourceText,
+    namedSourceIndex,
+    mkNamedSource,
+    SourceError (..),
+
     -- * Diagnostic codes
-  , DiagnosticCode
-  , unDiagnosticCode
-  , mkDiagnosticCode
-  , CodeError (..)
+    DiagnosticCode,
+    unDiagnosticCode,
+    mkDiagnosticCode,
+    CodeError (..),
+
     -- * URLs
-  , Url
-  , unUrl
-  , mkUrl
-  , UrlError (..)
-  , mkWebUrl
-  , isWebUrl
-  , urlScheme
+    Url,
+    unUrl,
+    mkUrl,
+    UrlError (..),
+    mkWebUrl,
+    isWebUrl,
+    urlScheme,
+
     -- * Severity
-  , Severity (..)
-  , SeverityLabels (..)
-  , severityLabels
-  , severityJsonTag
+    Severity (..),
+    SeverityLabels (..),
+    severityLabels,
+    severityJsonTag,
+
     -- * Diagnostic identity
-  , DiagnosticId
-  , unDiagnosticId
-  , mkDiagnosticId
+    DiagnosticId,
+    unDiagnosticId,
+    mkDiagnosticId,
+
     -- * Unsafe constructors (internal; no validation)
-  ) where
+  )
+where
 
-import           Control.DeepSeq (NFData (..))
-import           Language.Haskell.TH.Syntax (Lift (..), unsafeCodeCoerce)
-import qualified Language.Haskell.TH.Syntax as TH
-import           Data.Char (isAsciiLower, isDigit)
-import           Data.Maybe (isJust)
-import           Data.Text (Text)
-import qualified Data.Text as T
-import           Network.URI (parseAbsoluteURI)
-
-import           Tadka.Internal.LineIndex (LineIndex, mkLineIndex)
+import Control.DeepSeq (NFData (..))
+import Data.Char (isAsciiLower, isDigit)
+import Data.Maybe (isJust)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Language.Haskell.TH.Syntax (Lift (..), unsafeCodeCoerce)
+import Language.Haskell.TH.Syntax qualified as TH
+import Network.URI (parseAbsoluteURI)
+import Tadka.Internal.LineIndex (LineIndex, mkLineIndex)
 
 -- ---------------------------------------------------------------------------
 -- Offset / Length
@@ -77,7 +83,7 @@ newtype OffsetError = NegativeOffset Int
 -- | Build an 'Offset', rejecting negatives.
 mkOffset :: Int -> Either OffsetError Offset
 mkOffset n
-  | n < 0     = Left (NegativeOffset n)
+  | n < 0 = Left (NegativeOffset n)
   | otherwise = Right (Offset n)
 
 -- | A non-negative span length. Zero is a valid point span. Construct via
@@ -96,7 +102,7 @@ newtype LengthError = NegativeLength Int
 -- | Build a 'Length', rejecting negatives (zero is allowed).
 mkLength :: Int -> Either LengthError Length
 mkLength n
-  | n < 0     = Left (NegativeLength n)
+  | n < 0 = Left (NegativeLength n)
   | otherwise = Right (Length n)
 
 -- ---------------------------------------------------------------------------
@@ -106,8 +112,8 @@ mkLength n
 -- | A one-based line and column. Columns count code points from the start of
 -- the line.
 data LineCol = LineCol
-  { lcLine   :: !Int
-  , lcColumn :: !Int
+  { lcLine :: !Int,
+    lcColumn :: !Int
   }
   deriving (Eq, Ord, Show)
 
@@ -125,17 +131,21 @@ data LineCol = LineCol
 -- prints the name only, because a source can be large and 'Show' on a
 -- diagnostic is for debugging.
 data NamedSource = NamedSource
-  { sourceName :: !Text   -- ^ the name shown in reports, usually a file path
-  , sourceText :: !Text   -- ^ the text that spans index into, in code points
-  , nsIndex    :: LineIndex   -- ^ lazy: built on first use
+  { -- | the name shown in reports, usually a file path
+    sourceName :: !Text,
+    -- | the text that spans index into, in code points
+    sourceText :: !Text,
+    -- | lazy: built on first use
+    nsIndex :: LineIndex
   }
 
 instance Eq NamedSource where
   a == b = sourceName a == sourceName b && sourceText a == sourceText b
 
 instance Show NamedSource where
-  showsPrec d ns = showParen (d > 10) $
-    showString "NamedSource " . shows (sourceName ns)
+  showsPrec d ns =
+    showParen (d > 10) $
+      showString "NamedSource " . shows (sourceName ns)
 
 -- | The line index of a source (internal; built lazily, once per source).
 namedSourceIndex :: NamedSource -> LineIndex
@@ -150,7 +160,7 @@ data SourceError = EmptySourceName
 mkNamedSource :: Text -> Text -> Either SourceError NamedSource
 mkNamedSource name txt
   | T.null name = Left EmptySourceName
-  | otherwise   = Right (NamedSource name txt (mkLineIndex txt))
+  | otherwise = Right (NamedSource name txt (mkLineIndex txt))
 
 -- ---------------------------------------------------------------------------
 -- DiagnosticCode
@@ -177,16 +187,16 @@ data CodeError
 -- @^[a-z][a-z0-9_]*::E[0-9]{4,}$@.
 mkDiagnosticCode :: Text -> Either CodeError DiagnosticCode
 mkDiagnosticCode t
-  | T.null t              = Left EmptyCode
-  | matchesCodeGrammar t  = Right (DiagnosticCode t)
-  | otherwise             = Left (MalformedCode t)
+  | T.null t = Left EmptyCode
+  | matchesCodeGrammar t = Right (DiagnosticCode t)
+  | otherwise = Left (MalformedCode t)
 
 -- | @^[a-z][a-z0-9_]*::E[0-9]{4,}$@ without a regex dependency.
 matchesCodeGrammar :: Text -> Bool
 matchesCodeGrammar t =
   case T.stripPrefix "::" rest of
     Just body -> validNamespace ns && validBody body
-    Nothing   -> False
+    Nothing -> False
   where
     (ns, rest) = T.breakOn "::" t
 
@@ -198,7 +208,7 @@ matchesCodeGrammar t =
 
     validBody b = case T.uncons b of
       Just ('E', ds) -> T.length ds >= 4 && T.all isDigit ds
-      _              -> False
+      _ -> False
 
 -- ---------------------------------------------------------------------------
 -- Url
@@ -217,17 +227,17 @@ unUrl (Url t) = t
 data UrlError
   = EmptyUrl
   | NotAbsoluteUri Text
-  | DisallowedScheme Text
-    -- ^ 'mkWebUrl' only: the URI is absolute but its scheme is not @http@ or
+  | -- | 'mkWebUrl' only: the URI is absolute but its scheme is not @http@ or
     -- @https@; carries the scheme.
+    DisallowedScheme Text
   deriving (Eq, Show)
 
 -- | Build a 'Url', requiring it to parse as an absolute URI.
 mkUrl :: Text -> Either UrlError Url
 mkUrl t
-  | T.null t                            = Left EmptyUrl
+  | T.null t = Left EmptyUrl
   | isJust (parseAbsoluteURI (T.unpack t)) = Right (Url t)
-  | otherwise                           = Left (NotAbsoluteUri t)
+  | otherwise = Left (NotAbsoluteUri t)
 
 -- | 'mkUrl', and additionally require an @http@ or @https@ scheme. Use it for
 -- a URL taken from data you do not control: 'mkUrl' accepts any absolute URI,
@@ -247,7 +257,6 @@ urlScheme (Url t) = T.toLower (T.takeWhile (/= ':') t)
 isWebUrl :: Url -> Bool
 isWebUrl u = urlScheme u `elem` ["http", "https"]
 
-
 -- ---------------------------------------------------------------------------
 -- Severity
 -- ---------------------------------------------------------------------------
@@ -264,24 +273,26 @@ data Severity
 -- truth rather than scattered literals. The JSON handler uses
 -- 'severityJsonTag' instead.
 data SeverityLabels = SeverityLabels
-  { severityGraphicalHeader  :: !Text  -- ^ e.g. @"error:"@
-  , severityNarratablePrefix :: !Text  -- ^ e.g. @"Error,"@
+  { -- | e.g. @"error:"@
+    severityGraphicalHeader :: !Text,
+    -- | e.g. @"Error,"@
+    severityNarratablePrefix :: !Text
   }
   deriving (Eq, Show)
 
 -- | The single mapping from 'Severity' to its human-facing display strings.
 severityLabels :: Severity -> SeverityLabels
 severityLabels = \case
-  SevAdvice  -> SeverityLabels "advice:"  "Advice,"
+  SevAdvice -> SeverityLabels "advice:" "Advice,"
   SevWarning -> SeverityLabels "warning:" "Warning,"
-  SevError   -> SeverityLabels "error:"   "Error,"
+  SevError -> SeverityLabels "error:" "Error,"
 
 -- | The bare lowercase JSON tag for a 'Severity'.
 severityJsonTag :: Severity -> Text
 severityJsonTag = \case
-  SevAdvice  -> "advice"
+  SevAdvice -> "advice"
   SevWarning -> "warning"
-  SevError   -> "error"
+  SevError -> "error"
 
 -- ---------------------------------------------------------------------------
 -- DiagnosticId
@@ -309,13 +320,19 @@ mkDiagnosticId = DiagnosticId
 -- So a diagnostic can be forced, stored in a strict structure or sent between
 -- threads without a leak: every value type here can be evaluated to normal form.
 
-instance NFData Offset         where rnf (Offset n) = rnf n
-instance NFData Length         where rnf (Length n) = rnf n
-instance NFData LineCol        where rnf (LineCol l c) = rnf l `seq` rnf c
+instance NFData Offset where rnf (Offset n) = rnf n
+
+instance NFData Length where rnf (Length n) = rnf n
+
+instance NFData LineCol where rnf (LineCol l c) = rnf l `seq` rnf c
+
 instance NFData DiagnosticCode where rnf (DiagnosticCode t) = rnf t
-instance NFData Url            where rnf (Url t) = rnf t
-instance NFData DiagnosticId   where rnf (DiagnosticId t) = rnf t
-instance NFData Severity       where rnf s = s `seq` ()
+
+instance NFData Url where rnf (Url t) = rnf t
+
+instance NFData DiagnosticId where rnf (DiagnosticId t) = rnf t
+
+instance NFData Severity where rnf s = s `seq` ()
 
 -- | The line index is a cache derived from the text, so only the name and the
 -- text are forced.
@@ -334,9 +351,9 @@ instance NFData NamedSource where
 
 instance Lift DiagnosticCode where
   lift (DiagnosticCode t) =
-    [| DiagnosticCode (T.pack $(pure (TH.LitE (TH.StringL (T.unpack t))))) |]
+    [|DiagnosticCode (T.pack $(pure (TH.LitE (TH.StringL (T.unpack t)))))|]
   liftTyped = unsafeCodeCoerce . lift
 
 instance Lift Url where
-  lift (Url t) = [| Url (T.pack $(pure (TH.LitE (TH.StringL (T.unpack t))))) |]
+  lift (Url t) = [|Url (T.pack $(pure (TH.LitE (TH.StringL (T.unpack t)))))|]
   liftTyped = unsafeCodeCoerce . lift

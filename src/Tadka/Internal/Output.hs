@@ -13,30 +13,42 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Output
-  ( toTerminalText
-  , docToTerminal
-  , toPlainText
-  , severityStyle
-  , labelStyle
-  ) where
+  ( toTerminalText,
+    docToTerminal,
+    toPlainText,
+    severityStyle,
+    labelStyle,
+  )
+where
 
-import           Data.List.NonEmpty            (NonEmpty (..))
-import qualified Data.List.NonEmpty            as NE
-import           Data.Text                     (Text)
-import qualified Data.Text                     as T
-import           Prettyprinter                 (Doc, LayoutOptions (..), PageWidth (Unbounded),
-                                                annotate, layoutPretty, pretty)
-import           Prettyprinter.Render.Terminal (AnsiStyle, Color (..), bold, color, italicized,
-                                                underlined)
-import qualified Prettyprinter.Render.Terminal as Term
-import qualified Prettyprinter.Render.Text     as Plain
-import           Prettyprinter.Render.Util.SimpleDocTree (SimpleDocTree (..), treeForm)
-
-import           Tadka.Internal.Ann            (Ann (..))
-import           Tadka.Internal.Config         (configPalette)
-import           Tadka.Internal.Highlight      (stripSgr)
-import           Tadka.Internal.Terminal       (ResolvedConfig, resolvedColor, resolvedConfig)
-import           Tadka.Internal.Types          (Severity (..), unUrl)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NE
+import Data.Text (Text)
+import Data.Text qualified as T
+import Prettyprinter
+  ( Doc,
+    LayoutOptions (..),
+    PageWidth (Unbounded),
+    annotate,
+    layoutPretty,
+    pretty,
+  )
+import Prettyprinter.Render.Terminal
+  ( AnsiStyle,
+    Color (..),
+    bold,
+    color,
+    italicized,
+    underlined,
+  )
+import Prettyprinter.Render.Terminal qualified as Term
+import Prettyprinter.Render.Text qualified as Plain
+import Prettyprinter.Render.Util.SimpleDocTree (SimpleDocTree (..), treeForm)
+import Tadka.Internal.Ann (Ann (..))
+import Tadka.Internal.Config (configPalette)
+import Tadka.Internal.Highlight (stripSgr)
+import Tadka.Internal.Terminal (ResolvedConfig, resolvedColor, resolvedConfig)
+import Tadka.Internal.Types (Severity (..), unUrl)
 
 -- | A report as text, with the styling the 'ResolvedConfig' asks for: colour
 -- and highlighted source when colour is on, plain markers (backticks around
@@ -59,50 +71,55 @@ toPlainText = Plain.renderStrict . layoutPretty (LayoutOptions Unbounded)
 renderTree :: Bool -> NonEmpty AnsiStyle -> [AnsiStyle] -> SimpleDocTree Ann -> Text
 renderTree col palette = go
   where
-    go _     STEmpty      = ""
-    go _     (STChar c)   = T.singleton c
-    go _     (STText _ t) = t
-    go _     (STLine n)   = "\n" <> T.replicate n " "
+    go _ STEmpty = ""
+    go _ (STChar c) = T.singleton c
+    go _ (STText _ t) = t
+    go _ (STLine n) = "\n" <> T.replicate n " "
     go stack (STConcat ts) = T.concat (map (go stack) ts)
     go stack (STAnn ann inner) = case ann of
       AnnLink u ->
         "\ESC]8;;" <> unUrl u <> "\ESC\\" <> go stack inner <> "\ESC]8;;\ESC\\"
       AnnHighlighted
-        | col       -> go stack inner
+        | col -> go stack inner
         | otherwise -> stripSgr (go stack inner)
-      _ | col         -> styled stack (styleOf ann) inner
-        | otherwise   -> marker ann <> go stack inner <> marker ann
+      _
+        | col -> styled stack (styleOf ann) inner
+        | otherwise -> marker ann <> go stack inner <> marker ann
 
     -- Open the style on top of the active ones, render the inside, then go back
     -- to exactly the styles that were active before.
     styled stack s inner =
       let stack' = stack ++ [s]
-      in sgr stack' <> go stack' inner <> reset <> sgr stack
+       in sgr stack' <> go stack' inner <> reset <> sgr stack
 
     styleOf :: Ann -> AnsiStyle
-    styleOf AnnEmphasis      = bold <> italicized
-    styleOf AnnCode          = italicized
-    styleOf AnnFilename      = underlined
-    styleOf AnnKeyword       = bold
-    styleOf (AnnSeverity s)  = severityStyle s
+    styleOf AnnEmphasis = bold <> italicized
+    styleOf AnnCode = italicized
+    styleOf AnnFilename = underlined
+    styleOf AnnKeyword = bold
+    styleOf (AnnSeverity s) = severityStyle s
     styleOf (AnnSecondary i) = labelStyle palette i
-    styleOf (AnnLink _)      = mempty
-    styleOf AnnHighlighted   = mempty
+    styleOf (AnnLink _) = mempty
+    styleOf AnnHighlighted = mempty
 
 -- | The plain-text marker around an annotation when colour is off, so the
 -- information is not lost on a plain terminal.
 marker :: Ann -> Text
-marker AnnCode     = "`"
+marker AnnCode = "`"
 marker AnnFilename = "\""
-marker _           = ""
+marker _ = ""
 
 -- | The escape sequence that switches on the combination of the given styles
 -- (the empty string for no styles).
 sgr :: [AnsiStyle] -> Text
-sgr []     = ""
-sgr styles = T.takeWhile (/= '\1') $
-  Term.renderStrict (layoutPretty (LayoutOptions Unbounded)
-                       (annotate (mconcat styles) (pretty ("\1" :: Text))))
+sgr [] = ""
+sgr styles =
+  T.takeWhile (/= '\1') $
+    Term.renderStrict
+      ( layoutPretty
+          (LayoutOptions Unbounded)
+          (annotate (mconcat styles) (pretty ("\1" :: Text)))
+      )
 
 -- | Back to the terminal's default style.
 reset :: Text
@@ -110,13 +127,13 @@ reset = "\ESC[0m"
 
 -- | Header colour by severity (bold, in a conventional hue).
 severityStyle :: Severity -> AnsiStyle
-severityStyle SevError   = color Red    <> bold
+severityStyle SevError = color Red <> bold
 severityStyle SevWarning = color Yellow <> bold
-severityStyle SevAdvice  = color Blue   <> bold
+severityStyle SevAdvice = color Blue <> bold
 
 -- | The palette entry for secondary label @i@: entry @i `mod` p@ for a palette
 -- of length @p@.
 labelStyle :: NonEmpty AnsiStyle -> Int -> AnsiStyle
 labelStyle xs i = case drop (i `mod` NE.length xs) (NE.toList xs) of
   (x : _) -> x
-  []      -> NE.head xs  -- unreachable: 0 <= i `mod` n < n
+  [] -> NE.head xs -- unreachable: 0 <= i `mod` n < n

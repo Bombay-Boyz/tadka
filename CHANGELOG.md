@@ -25,6 +25,16 @@ All notable changes are recorded here.
 - The remaining development-process comments were rewritten as design notes or
   removed.
 - The lint job now blocks. CI actions are pinned by commit SHA.
+- All Haskell sources are formatted with Ormolu 0.9.0.0 (formatting only, no
+  behaviour change). The `format` job installs that pinned release binary,
+  verified by SHA-256, instead of compiling Ormolu, and now blocks. The generated
+  width table and the documentation examples are excluded.
+- `tools/coverage.sh` (`make coverage`) measures library coverage with `-fhpc`
+  and `hpc` directly and enforces a minimum; the CI `coverage` job uses it
+  instead of `cabal test --enable-coverage`, whose report step fails under
+  GHC 9.14.
+- `tools/bump-ucd.sh` moves the width table to a new Unicode release in one
+  command.
 - `.mailmap` unifies the two author names; `docs/RELEASING.md` and
   `CONTRIBUTING.md` state the tagging and commit-message policy.
 

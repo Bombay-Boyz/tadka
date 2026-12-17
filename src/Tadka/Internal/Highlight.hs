@@ -13,16 +13,16 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Highlight
-  ( applyHighlighter
-  , highlightLine
-  , stripSgr
-  ) where
+  ( applyHighlighter,
+    highlightLine,
+    stripSgr,
+  )
+where
 
-import           Data.Char                 (isDigit)
-import           Data.Text                 (Text)
-import qualified Data.Text                 as T
-
-import           Tadka.Internal.Config     (Highlighter (..))
+import Data.Char (isDigit)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Tadka.Internal.Config (Highlighter (..))
 
 -- | Run a highlighter over a whole source (so multi-line constructs keep
 -- their context). 'Nothing' if the highlighter declines or returns a number
@@ -30,17 +30,17 @@ import           Tadka.Internal.Config     (Highlighter (..))
 applyHighlighter :: Highlighter -> Text -> [Text] -> Maybe [Text]
 applyHighlighter h name plain = case runHighlighter h name plain of
   Just out | length out == length plain -> Just out
-  _                                     -> Nothing
+  _ -> Nothing
 
 -- | The highlighted form of the 1-based line @n@, or @plain@ if there is no
 -- highlighted text for it or it is not exactly @plain@ plus SGR escapes.
 highlightLine :: Maybe [Text] -> Int -> Text -> Text
-highlightLine Nothing    _ plain = plain
+highlightLine Nothing _ plain = plain
 highlightLine (Just lns) n plain
-  | n < 1     = plain
+  | n < 1 = plain
   | otherwise = case drop (n - 1) lns of
       (hl : _) | stripSgr hl == plain -> hl
-      _                               -> plain
+      _ -> plain
 
 -- | Remove every complete SGR escape (@ESC [ digits-and-semicolons m@).
 -- Anything else, including a lone or malformed ESC, is left in place, so
@@ -49,8 +49,8 @@ stripSgr :: Text -> Text
 stripSgr t = case T.break (== '\ESC') t of
   (before, rest)
     | T.null rest -> before
-    | otherwise   -> case sgrLength rest of
-        Just n  -> before <> stripSgr (T.drop n rest)
+    | otherwise -> case sgrLength rest of
+        Just n -> before <> stripSgr (T.drop n rest)
         Nothing -> before <> T.take 1 rest <> stripSgr (T.drop 1 rest)
 
 -- | Length of the SGR escape at the start of the text, if there is one.

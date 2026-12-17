@@ -67,3 +67,8 @@ Thanks for taking a look. This is a small, one-person project — bug reports, d
 ## Commits
 
 Use Conventional Commit subjects (`fix:`, `feat:`, `docs:`, `test:`, `ci:`, `chore:`), in the imperative, saying what changed (`fix: accept tab-indented GHC spans`, not `Patch3`). Do not commit build output, patches, review notes or generated reports; `make check-tree` and CI job `hygiene` check that. Comments state an invariant or a reason; project history belongs in `CHANGELOG.md`.
+
+## Formatting
+
+Haskell is formatted with Ormolu 0.9.0.0, the version CI pins. Run `make format` before committing and `make format-check` to verify. The generated width table and the documentation examples (`test/docs/Examples/`, `test/hello/`) are excluded; the examples are quoted verbatim by the README and tutorial and compared character for character by the `docs` suite.
+

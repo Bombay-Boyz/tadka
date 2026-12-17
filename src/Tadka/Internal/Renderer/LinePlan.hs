@@ -7,12 +7,13 @@
 --
 -- No compatibility guarantee (see "Tadka.Internal").
 module Tadka.Internal.Renderer.LinePlan
-  ( PlanEntry (..)
-  , planLines
-  , mergeIntervals
-  ) where
+  ( PlanEntry (..),
+    planLines,
+    mergeIntervals,
+  )
+where
 
-import           Data.List (sortOn)
+import Data.List (sortOn)
 
 -- | One entry in a rendered snippet: either show a specific 1-based source
 -- line, or elide a run of @n@ hidden lines (@n >= 1@).
@@ -35,14 +36,15 @@ data PlanEntry
 planLines :: Maybe Int -> Int -> [Int] -> [PlanEntry]
 planLines _ _ [] = []
 planLines Nothing total anchors@(a : as)
-  | hi - lo + 1 <= safetyCap = [ ShowLine l | l <- [lo .. hi] ]
-  | otherwise                = planLines (Just fallbackContext) total anchors  -- bound huge ranges
+  | hi - lo + 1 <= safetyCap = [ShowLine l | l <- [lo .. hi]]
+  | otherwise = planLines (Just fallbackContext) total anchors -- bound huge ranges
   where
     lo = clamp1 (foldr min a as)
     hi = clampTop total (foldr max a as)
 planLines (Just ctx) total (a : as) =
-  emit (mergeIntervals [ (clamp1 (x - c), clampTop total (x + c)) | x <- a : as ])
-  where c = max 0 ctx
+  emit (mergeIntervals [(clamp1 (x - c), clampTop total (x + c)) | x <- a : as])
+  where
+    c = max 0 ctx
 
 -- | Upper bound on lines rendered contiguously (with no context set) before
 -- falling back to a context window with elision. This keeps a span across a
@@ -59,20 +61,20 @@ fallbackContext = 2
 mergeIntervals :: [(Int, Int)] -> [(Int, Int)]
 mergeIntervals ivs = go (sortOn fst ivs)
   where
-    go []  = []
+    go [] = []
     go [i] = [i]
     go ((lo, hi) : (lo2, hi2) : rest)
       | lo2 <= hi + 1 = go ((lo, max hi hi2) : rest)
-      | otherwise     = (lo, hi) : go ((lo2, hi2) : rest)
+      | otherwise = (lo, hi) : go ((lo2, hi2) : rest)
 
 -- | Turn disjoint, sorted intervals into a plan, eliding the gaps between them.
 emit :: [(Int, Int)] -> [PlanEntry]
-emit []                              = []
-emit [(lo, hi)]                      = [ ShowLine l | l <- [lo .. hi] ]
+emit [] = []
+emit [(lo, hi)] = [ShowLine l | l <- [lo .. hi]]
 emit ((lo, hi) : nxt@((lo2, _) : _)) =
-     [ ShowLine l   | l <- [lo .. hi] ]
-  ++ [ ElideLines g | let g = lo2 - hi - 1, g > 0 ]
-  ++ emit nxt
+  [ShowLine l | l <- [lo .. hi]]
+    ++ [ElideLines g | let g = lo2 - hi - 1, g > 0]
+    ++ emit nxt
 
 clamp1 :: Int -> Int
 clamp1 = max 1

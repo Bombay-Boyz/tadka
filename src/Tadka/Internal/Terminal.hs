@@ -7,49 +7,63 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Terminal
-  ( TerminalCaps (..)
-  , noCaps
-  , capsFromEnv
-  , detectTerminalCaps
-  , handleIsUnicode
-  , handleCanEncode
-  , resolveColor
-  , resolveUnicode
-  , resolveHyperlink
-  , resolveConfig
-  , ResolvedConfig
-  , resolvedConfig
-  , pureConfig
-  , resolveConfigWith
-  , resolveConfigFor
-  , resolvedColor
-  , resolvedUnicode
-  , resolvedHyperlinks
-  ) where
+  ( TerminalCaps (..),
+    noCaps,
+    capsFromEnv,
+    detectTerminalCaps,
+    handleIsUnicode,
+    handleCanEncode,
+    resolveColor,
+    resolveUnicode,
+    resolveHyperlink,
+    resolveConfig,
+    ResolvedConfig,
+    resolvedConfig,
+    pureConfig,
+    resolveConfigWith,
+    resolveConfigFor,
+    resolvedColor,
+    resolvedUnicode,
+    resolvedHyperlinks,
+  )
+where
 
-import           Data.Maybe          (catMaybes, listToMaybe)
-import qualified Data.Text           as T
-import           System.Environment  (lookupEnv)
-import           Data.Char           (toUpper)
-import           System.Console.ANSI (hSupportsANSI)
-import           GHC.IO.Encoding     (TextEncoding (textEncodingName))
-import           System.IO           (Handle, hGetEncoding)
-
-import           Tadka.Internal.Config (ColorMode (..), Config, HyperlinkMode (..),
-                                        UnicodeMode (..), configColorMode,
-                                        configHyperlinkMode, configUnicodeMode,
-                                        withColorMode, withHyperlinkMode,
-                                        withUnicodeMode)
+import Data.Char (toUpper)
+import Data.Maybe (catMaybes, listToMaybe)
+import Data.Text qualified as T
+import GHC.IO.Encoding (TextEncoding (textEncodingName))
+import System.Console.ANSI (hSupportsANSI)
+import System.Environment (lookupEnv)
+import System.IO (Handle, hGetEncoding)
+import Tadka.Internal.Config
+  ( ColorMode (..),
+    Config,
+    HyperlinkMode (..),
+    UnicodeMode (..),
+    configColorMode,
+    configHyperlinkMode,
+    configUnicodeMode,
+    withColorMode,
+    withHyperlinkMode,
+    withUnicodeMode,
+  )
 
 -- | Detected capabilities of an output destination and environment.
 data TerminalCaps = TerminalCaps
-  { capIsTerminal      :: Bool   -- ^ the handle is a terminal that understands ANSI escapes (not @TERM=dumb@)
-  , capNoColor         :: Bool   -- ^ @NO_COLOR@ is set to a non-empty value
-  , capForceColor      :: Bool   -- ^ @CLICOLOR_FORCE@ or @FORCE_COLOR@ is set to a value other than empty, @0@ or @false@
-  , capUnicode         :: Bool   -- ^ the locale looks UTF-8 and the handle's own encoding is a Unicode one
-  , capNoHyperlink     :: Bool   -- ^ @NO_HYPERLINK@ is set to a non-empty value
-  , capForceHyperlink  :: Bool   -- ^ @FORCE_HYPERLINK@ is set to a value other than empty or @0@
-  , capCliColorOff     :: Bool   -- ^ @CLICOLOR=0@: colour off unless forced
+  { -- | the handle is a terminal that understands ANSI escapes (not @TERM=dumb@)
+    capIsTerminal :: Bool,
+    -- | @NO_COLOR@ is set to a non-empty value
+    capNoColor :: Bool,
+    -- | @CLICOLOR_FORCE@ or @FORCE_COLOR@ is set to a value other than empty, @0@ or @false@
+    capForceColor :: Bool,
+    -- | the locale looks UTF-8 and the handle's own encoding is a Unicode one
+    capUnicode :: Bool,
+    -- | @NO_HYPERLINK@ is set to a non-empty value
+    capNoHyperlink :: Bool,
+    -- | @FORCE_HYPERLINK@ is set to a value other than empty or @0@
+    capForceHyperlink :: Bool,
+    -- | @CLICOLOR=0@: colour off unless forced
+    capCliColorOff :: Bool
   }
   deriving (Eq, Show)
 
@@ -58,16 +72,27 @@ data TerminalCaps = TerminalCaps
 -- against this gives the deterministic, plain rendering that the pure
 -- 'Tadka.Internal.Render.selectRenderer' uses for any mode still @Auto@.
 noCaps :: TerminalCaps
-noCaps = TerminalCaps
-  { capIsTerminal = False, capNoColor = False, capForceColor = False
-  , capUnicode = False, capNoHyperlink = False, capForceHyperlink = False
-  , capCliColorOff = False }
+noCaps =
+  TerminalCaps
+    { capIsTerminal = False,
+      capNoColor = False,
+      capForceColor = False,
+      capUnicode = False,
+      capNoHyperlink = False,
+      capForceHyperlink = False,
+      capCliColorOff = False
+    }
 
 -- | The environment variables 'capsFromEnv' reads.
 envNames :: [String]
 envNames =
-  [ "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR"
-  , "NO_HYPERLINK", "FORCE_HYPERLINK" ]
+  [ "NO_COLOR",
+    "CLICOLOR",
+    "CLICOLOR_FORCE",
+    "FORCE_COLOR",
+    "NO_HYPERLINK",
+    "FORCE_HYPERLINK"
+  ]
 
 -- | Interpret the colour and hyperlink environment variables, given a lookup
 -- function, whether the destination is an ANSI terminal, and whether it can
@@ -80,18 +105,19 @@ envNames =
 -- * @CLICOLOR=0@ turns colour off when nothing forces it on.
 -- * @NO_HYPERLINK@ and @FORCE_HYPERLINK@ follow the same shapes.
 capsFromEnv :: (String -> Maybe String) -> Bool -> Bool -> TerminalCaps
-capsFromEnv env isTerm uni = TerminalCaps
-  { capIsTerminal     = isTerm
-  , capNoColor        = nonEmpty "NO_COLOR"
-  , capForceColor     = truthy "CLICOLOR_FORCE" || truthy "FORCE_COLOR"
-  , capUnicode        = uni
-  , capNoHyperlink    = nonEmpty "NO_HYPERLINK"
-  , capForceHyperlink = truthy "FORCE_HYPERLINK"
-  , capCliColorOff    = env "CLICOLOR" == Just "0"
-  }
+capsFromEnv env isTerm uni =
+  TerminalCaps
+    { capIsTerminal = isTerm,
+      capNoColor = nonEmpty "NO_COLOR",
+      capForceColor = truthy "CLICOLOR_FORCE" || truthy "FORCE_COLOR",
+      capUnicode = uni,
+      capNoHyperlink = nonEmpty "NO_HYPERLINK",
+      capForceHyperlink = truthy "FORCE_HYPERLINK",
+      capCliColorOff = env "CLICOLOR" == Just "0"
+    }
   where
     nonEmpty k = maybe False (not . null) (env k)
-    truthy k   = maybe False (`notElem` ["", "0", "false"]) (env k)
+    truthy k = maybe False (`notElem` ["", "0", "false"]) (env k)
 
 -- | Gather capabilities for a handle: whether it is an ANSI terminal (via
 -- 'System.Console.ANSI.hSupportsANSI', which also answers correctly for
@@ -105,8 +131,8 @@ capsFromEnv env isTerm uni = TerminalCaps
 -- does; it is a tadka-local variable that mirrors @NO_COLOR@'s shape.
 detectTerminalCaps :: Handle -> IO TerminalCaps
 detectTerminalCaps h = do
-  term       <- hSupportsANSI h
-  vals       <- catMaybes <$> traverse (\k -> fmap (k,) <$> lookupEnv k) envNames
+  term <- hSupportsANSI h
+  vals <- catMaybes <$> traverse (\k -> fmap (k,) <$> lookupEnv k) envNames
   localeUtf8 <- localeIsUtf8
   handleUtf8 <- handleIsUnicode h
   pure (capsFromEnv (`lookup` vals) term (localeUtf8 && handleUtf8))
@@ -121,7 +147,7 @@ handleIsUnicode :: Handle -> IO Bool
 handleIsUnicode h = do
   menc <- hGetEncoding h
   pure $ case menc of
-    Nothing  -> False
+    Nothing -> False
     Just enc -> take 3 (encodingName enc) == "UTF"
 
 -- | The upper-cased name of a text encoding, from the documented
@@ -140,56 +166,56 @@ handleCanEncode h = do
   menc <- hGetEncoding h
   pure $ case menc of
     Just enc | encodingName enc `elem` ["ISO-8859-1", "ISO8859-1", "LATIN1"] -> (<= '\xFF')
-    _                                                                        -> (< '\x80')
+    _ -> (< '\x80')
 
 localeIsUtf8 :: IO Bool
 localeIsUtf8 = do
   vals <- traverse lookupEnv ["LC_ALL", "LC_CTYPE", "LANG"]
-  let active = listToMaybe [ v | Just v <- vals, not (null v) ]
+  let active = listToMaybe [v | Just v <- vals, not (null v)]
   pure (maybe False (T.isInfixOf (T.pack "utf") . T.toLower . T.pack) active)
 
 -- | Resolve a colour mode against capabilities. Explicit modes pass through;
 -- @Auto@ obeys @NO_COLOR@ (off), then @CLICOLOR_FORCE@\/@FORCE_COLOR@ (on), then
 -- @CLICOLOR=0@ (off), then whether the destination is an ANSI terminal.
 resolveColor :: TerminalCaps -> ColorMode -> ColorMode
-resolveColor _    ColorAlways = ColorAlways
-resolveColor _    ColorNever  = ColorNever
+resolveColor _ ColorAlways = ColorAlways
+resolveColor _ ColorNever = ColorNever
 resolveColor caps ColorAuto
-  | capNoColor caps      = ColorNever
-  | capForceColor caps   = ColorAlways
-  | capCliColorOff caps  = ColorNever
-  | capIsTerminal caps   = ColorAlways
-  | otherwise            = ColorNever
+  | capNoColor caps = ColorNever
+  | capForceColor caps = ColorAlways
+  | capCliColorOff caps = ColorNever
+  | capIsTerminal caps = ColorAlways
+  | otherwise = ColorNever
 
 -- | Resolve a Unicode mode against capabilities. Explicit modes pass through;
 -- @Auto@ becomes 'UnicodeAlways' on a UTF-8 locale, else 'UnicodeAscii'.
 resolveUnicode :: TerminalCaps -> UnicodeMode -> UnicodeMode
-resolveUnicode _    UnicodeAlways = UnicodeAlways
-resolveUnicode _    UnicodeAscii  = UnicodeAscii
+resolveUnicode _ UnicodeAlways = UnicodeAlways
+resolveUnicode _ UnicodeAscii = UnicodeAscii
 resolveUnicode caps UnicodeAuto
   | capUnicode caps = UnicodeAlways
-  | otherwise       = UnicodeAscii
+  | otherwise = UnicodeAscii
 
 -- | Resolve a hyperlink mode against capabilities. Explicit modes pass
 -- through; @Auto@ obeys @NO_HYPERLINK@ (off), then @FORCE_HYPERLINK@ (on),
 -- then TTY status — the same three-tier shape as 'resolveColor', since both
 -- ultimately answer "can this destination usefully show a terminal escape?".
 resolveHyperlink :: TerminalCaps -> HyperlinkMode -> HyperlinkMode
-resolveHyperlink _    HyperlinkAlways = HyperlinkAlways
-resolveHyperlink _    HyperlinkNever  = HyperlinkNever
+resolveHyperlink _ HyperlinkAlways = HyperlinkAlways
+resolveHyperlink _ HyperlinkNever = HyperlinkNever
 resolveHyperlink caps HyperlinkAuto
-  | capNoHyperlink caps    = HyperlinkNever
+  | capNoHyperlink caps = HyperlinkNever
   | capForceHyperlink caps = HyperlinkAlways
-  | capIsTerminal caps     = HyperlinkAlways
-  | otherwise              = HyperlinkNever
+  | capIsTerminal caps = HyperlinkAlways
+  | otherwise = HyperlinkNever
 
 -- | Resolve all three @Auto@ modes in a 'Config' to concrete modes.
 resolveConfig :: TerminalCaps -> Config -> Config
 resolveConfig caps cfg =
-    withUnicodeMode   (resolveUnicode   caps (configUnicodeMode   cfg))
-  . withColorMode     (resolveColor     caps (configColorMode     cfg))
-  . withHyperlinkMode (resolveHyperlink caps (configHyperlinkMode cfg))
-  $ cfg
+  withUnicodeMode (resolveUnicode caps (configUnicodeMode cfg))
+    . withColorMode (resolveColor caps (configColorMode cfg))
+    . withHyperlinkMode (resolveHyperlink caps (configHyperlinkMode cfg))
+    $ cfg
 
 -- ---------------------------------------------------------------------------
 -- ResolvedConfig

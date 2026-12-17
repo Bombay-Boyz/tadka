@@ -14,11 +14,12 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal
-  ( buildContext
-  , buildContextWith
-  , buildContextMulti
-  , mkDiagnosticId
-  ) where
+  ( buildContext,
+    buildContextWith,
+    buildContextMulti,
+    mkDiagnosticId,
+  )
+where
 
 import Tadka.Internal.Context (buildContext, buildContextMulti, buildContextWith)
-import Tadka.Internal.Types   (mkDiagnosticId)
+import Tadka.Internal.Types (mkDiagnosticId)

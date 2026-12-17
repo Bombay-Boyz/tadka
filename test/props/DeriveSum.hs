@@ -1,7 +1,7 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
-{-# LANGUAGE CPP #-}
 
 -- | Every constructor below needs its own source/span/message shape, so at
 -- least one field per constructor (the payload distinguishing that variant)
@@ -16,65 +16,79 @@
 -- exercise, so the warning is suppressed here rather than upstream —
 -- any real 'deriveDiagnosticSum' consumer with a similarly heterogeneous
 -- sum type hits the same tradeoff and makes the same call locally.
+
 {-# OPTIONS_GHC -Wno-partial-fields #-}
 #if __GLASGOW_HASKELL__ >= 910
 {-# OPTIONS_GHC -Wno-incomplete-record-selectors #-}
 #endif
 
-
 module DeriveSum (group) where
 
-import qualified Data.Aeson                 as A
-import           Data.Text                  (Text)
-import qualified Data.Text.Lazy             as TL
-import qualified Data.Text.Lazy.Encoding    as TLE
-import           Prettyprinter              (pretty)
+import Data.Aeson qualified as A
+import Data.Text (Text)
+import Data.Text.Lazy qualified as TL
+import Data.Text.Lazy.Encoding qualified as TLE
+import Hedgehog (Group (..), Property, property, withTests, (===))
+import Prettyprinter (pretty)
+import Tadka
+import Tadka.Internal (buildContext, buildContextWith)
 
-import           Hedgehog                   (Group (..), Property, property, withTests, (===))
-
-import           Tadka
-import           Tadka.Internal             (buildContext, buildContextWith)
-
-rightOrErr :: Show a => Either a b -> b
+rightOrErr :: (Show a) => Either a b -> b
 rightOrErr = either (error . show) id
 
 -- === Derived via deriveDiagnosticSum =======================================
 
 data CompileError
-  = ParseFailure { crSrc :: NamedSource, crAt :: Span, peId :: DiagnosticId }
-  | TypeMismatch { crSrc :: NamedSource, crAt :: Span, tmExpected :: Text, tmActual :: Text }
-  | UndefinedVar { crSrc :: NamedSource, crAt :: Span, uvName :: Text, uvPrior :: [Span]
-                 , uvRelated :: [SomeDiagnostic], uvCause :: Maybe SomeDiagnostic, uvId :: Text }
+  = ParseFailure {crSrc :: NamedSource, crAt :: Span, peId :: DiagnosticId}
+  | TypeMismatch {crSrc :: NamedSource, crAt :: Span, tmExpected :: Text, tmActual :: Text}
+  | UndefinedVar
+      { crSrc :: NamedSource,
+        crAt :: Span,
+        uvName :: Text,
+        uvPrior :: [Span],
+        uvRelated :: [SomeDiagnostic],
+        uvCause :: Maybe SomeDiagnostic,
+        uvId :: Text
+      }
 
 deriveDiagnosticSum
-  [ ( 'ParseFailure
-    , defaultSpec
-        { specCode        = Just "tadka::E0101"
-        , specSourceField = Just 'crSrc
-        , specLabelFields = [('crAt, "here")]
-        , specId          = Just 'peId
-        , specMessage     = Just [| \_ -> pretty ("unexpected token" :: Text) |]
+  [ ( 'ParseFailure,
+      defaultSpec
+        { specCode = Just "tadka::E0101",
+          specSourceField = Just 'crSrc,
+          specLabelFields = [('crAt, "here")],
+          specId = Just 'peId,
+          specMessage = Just [|\_ -> pretty ("unexpected token" :: Text)|]
         }
-    )
-  , ( 'TypeMismatch
-    , defaultSpec
-        { specSeverity    = SevWarning
-        , specHelp        = Just "check the type annotation"
-        , specSourceField = Just 'crSrc
-        , specLabelFields = [('crAt, "here")]
-        , specMessage     = Just [| \e -> pretty ("type mismatch: expected " <> tmExpected e
-                                                     <> ", got " <> tmActual e) |]
+    ),
+    ( 'TypeMismatch,
+      defaultSpec
+        { specSeverity = SevWarning,
+          specHelp = Just "check the type annotation",
+          specSourceField = Just 'crSrc,
+          specLabelFields = [('crAt, "here")],
+          specMessage =
+            Just
+              [|
+                \e ->
+                  pretty
+                    ( "type mismatch: expected "
+                        <> tmExpected e
+                        <> ", got "
+                        <> tmActual e
+                    )
+                |]
         }
-    )
-  , ( 'UndefinedVar
-    , defaultSpec
-        { specSourceField                    = Just 'crSrc
-        , specLabelFields                    = [('crAt, "used here")]
-        , specSecondaryLabelCollectionFields  = [('uvPrior, "shadowed here")]
-        , specRelated                        = Just 'uvRelated
-        , specCause                          = Just 'uvCause
-        , specId                             = Just 'uvId
-        , specMessage                        = Just [| \e -> pretty ("undefined variable " <> uvName e) |]
+    ),
+    ( 'UndefinedVar,
+      defaultSpec
+        { specSourceField = Just 'crSrc,
+          specLabelFields = [('crAt, "used here")],
+          specSecondaryLabelCollectionFields = [('uvPrior, "shadowed here")],
+          specRelated = Just 'uvRelated,
+          specCause = Just 'uvCause,
+          specId = Just 'uvId,
+          specMessage = Just [|\e -> pretty ("undefined variable " <> uvName e)|]
         }
     )
   ]
@@ -83,42 +97,51 @@ deriveDiagnosticSum
 -- === Hand-written twin: identical fields, identical bodies =================
 
 data CompileErrorManual
-  = ParseFailureM { crmSrc :: NamedSource, crmAt :: Span, pemId :: DiagnosticId }
-  | TypeMismatchM { crmSrc :: NamedSource, crmAt :: Span, tmmExpected :: Text, tmmActual :: Text }
-  | UndefinedVarM { crmSrc :: NamedSource, crmAt :: Span, uvmName :: Text, uvmPrior :: [Span]
-                  , uvmRelated :: [SomeDiagnostic], uvmCause :: Maybe SomeDiagnostic, uvmId :: Text }
+  = ParseFailureM {crmSrc :: NamedSource, crmAt :: Span, pemId :: DiagnosticId}
+  | TypeMismatchM {crmSrc :: NamedSource, crmAt :: Span, tmmExpected :: Text, tmmActual :: Text}
+  | UndefinedVarM
+      { crmSrc :: NamedSource,
+        crmAt :: Span,
+        uvmName :: Text,
+        uvmPrior :: [Span],
+        uvmRelated :: [SomeDiagnostic],
+        uvmCause :: Maybe SomeDiagnostic,
+        uvmId :: Text
+      }
 
 instance Diagnostic CompileErrorManual where
-  message ParseFailureM{}                        = pretty ("unexpected token" :: Text)
-  message (TypeMismatchM { tmmExpected = ex, tmmActual = ac }) =
+  message ParseFailureM {} = pretty ("unexpected token" :: Text)
+  message (TypeMismatchM {tmmExpected = ex, tmmActual = ac}) =
     pretty ("type mismatch: expected " <> ex <> ", got " <> ac)
-  message (UndefinedVarM { uvmName = nm })       = pretty ("undefined variable " <> nm)
+  message (UndefinedVarM {uvmName = nm}) = pretty ("undefined variable " <> nm)
 
   code (ParseFailureM {}) = Just (rightOrErr (mkDiagnosticCode "tadka::E0101"))
-  code _                  = Nothing
+  code _ = Nothing
 
   severity (TypeMismatchM {}) = SevWarning
-  severity _                  = SevError
+  severity _ = SevError
 
   help (TypeMismatchM {}) = Just (pretty ("check the type annotation" :: Text))
-  help _                  = Nothing
+  help _ = Nothing
 
-  context (ParseFailureM { crmSrc = s, crmAt = a }) = buildContext s [(a, Just "here")]
-  context (TypeMismatchM { crmSrc = s, crmAt = a }) = buildContext s [(a, Just "here")]
-  context (UndefinedVarM { crmSrc = s, crmAt = a, uvmPrior = prior }) =
-    buildContextWith s
-      (  [ (a, Primary, Just "used here") ]
-      ++ [ (p, Secondary, Just "shadowed here") | p <- prior ] )
+  context (ParseFailureM {crmSrc = s, crmAt = a}) = buildContext s [(a, Just "here")]
+  context (TypeMismatchM {crmSrc = s, crmAt = a}) = buildContext s [(a, Just "here")]
+  context (UndefinedVarM {crmSrc = s, crmAt = a, uvmPrior = prior}) =
+    buildContextWith
+      s
+      ( [(a, Primary, Just "used here")]
+          ++ [(p, Secondary, Just "shadowed here") | p <- prior]
+      )
 
-  related (UndefinedVarM { uvmRelated = r }) = r
-  related _                                  = []
+  related (UndefinedVarM {uvmRelated = r}) = r
+  related _ = []
 
-  diagnosticCause (UndefinedVarM { uvmCause = c }) = c
-  diagnosticCause _                                = Nothing
+  diagnosticCause (UndefinedVarM {uvmCause = c}) = c
+  diagnosticCause _ = Nothing
 
-  diagnosticId (ParseFailureM { pemId = i }) = Just i
-  diagnosticId (UndefinedVarM { uvmId = i })  = Just (mkDiagnosticId i)
-  diagnosticId _                              = Nothing
+  diagnosticId (ParseFailureM {pemId = i}) = Just i
+  diagnosticId (UndefinedVarM {uvmId = i}) = Just (mkDiagnosticId i)
+  diagnosticId _ = Nothing
 
 -- === Fixtures ===============================================================
 
@@ -126,8 +149,8 @@ srcV :: NamedSource
 srcV = rightOrErr (mkNamedSource "f.hs" "let x = 1 in y")
 
 spanX, spanY :: Span
-spanX = rightOrErr (mkSpan 4 1)    -- "x"
-spanY = rightOrErr (mkSpan 14 1)   -- "y"
+spanX = rightOrErr (mkSpan 4 1) -- "x"
+spanY = rightOrErr (mkSpan 14 1) -- "y"
 
 priorD :: CompileError
 priorD = ParseFailure srcV spanX (mkDiagnosticId "prior")
@@ -155,20 +178,20 @@ uvM = UndefinedVarM srcV spanY "y" [spanX] [SomeDiagnostic priorM] (Just (SomeDi
 
 -- === Renderers (identical to DeriveSpec's) =====================================
 
-gfx :: Diagnostic e => e -> Text
+gfx :: (Diagnostic e) => e -> Text
 gfx e = case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
   SomeRenderer r@(Graphical _) -> renderText r e
-  _                            -> ""
+  _ -> ""
 
-nar :: Diagnostic e => e -> Text
+nar :: (Diagnostic e) => e -> Text
 nar e = case selectRenderer . pureConfig $ (withTarget TNarratable defaultConfig) of
   SomeRenderer r@(Narratable _) -> render r e
-  _                             -> ""
+  _ -> ""
 
-jsn :: Diagnostic e => e -> Text
+jsn :: (Diagnostic e) => e -> Text
 jsn e = case selectRenderer . pureConfig $ (withTarget TJson defaultConfig) of
   SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
-  _                       -> ""
+  _ -> ""
 
 -- === Properties =============================================================
 
@@ -191,8 +214,10 @@ prop_undefinedVar = withTests 1 . property $ do
   jsn uvD === jsn uvM
 
 group :: Group
-group = Group "deriveDiagnosticSum (derived == manual, per constructor)"
-  [ ("ParseFailure: full property", prop_parseFailure)
-  , ("TypeMismatch: full property", prop_typeMismatch)
-  , ("UndefinedVar (secondary collection + related + cause): full property", prop_undefinedVar)
-  ]
+group =
+  Group
+    "deriveDiagnosticSum (derived == manual, per constructor)"
+    [ ("ParseFailure: full property", prop_parseFailure),
+      ("TypeMismatch: full property", prop_typeMismatch),
+      ("UndefinedVar (secondary collection + related + cause): full property", prop_undefinedVar)
+    ]

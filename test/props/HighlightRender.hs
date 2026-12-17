@@ -4,25 +4,25 @@
 -- highlighter can add colour and nothing else.
 module HighlightRender (group) where
 
-import           Data.Text     (Text)
-import qualified Data.Text     as T
-
-import           Hedgehog
-import           Prettyprinter (pretty)
-
-import           GenDiag       (GD (..))
-import           RenderUtil
-import           Tadka
-import           Tadka.Internal (buildContext)
+import Data.Text (Text)
+import Data.Text qualified as T
+import GenDiag (GD (..))
+import Hedgehog
+import Prettyprinter (pretty)
+import RenderUtil
+import Tadka
+import Tadka.Internal (buildContext)
 
 group :: Group
-group = Group "Highlighting through the renderer"
-  [ ("a well-behaved highlighter's colours reach the output", once prop_applied)
-  , ("escape sequences from a highlighter are dropped",       once prop_evilDropped)
-  , ("a highlighter cannot change the displayed text",        once prop_rewriteIgnored)
-  , ("under ColorNever the highlighter is never run",         once prop_neverUnderColorNever)
-  , ("escapes in the source never reach the output",          once prop_sourceEscapes)
-  ]
+group =
+  Group
+    "Highlighting through the renderer"
+    [ ("a well-behaved highlighter's colours reach the output", once prop_applied),
+      ("escape sequences from a highlighter are dropped", once prop_evilDropped),
+      ("a highlighter cannot change the displayed text", once prop_rewriteIgnored),
+      ("under ColorNever the highlighter is never run", once prop_neverUnderColorNever),
+      ("escapes in the source never reach the output", once prop_sourceEscapes)
+    ]
 
 once :: PropertyT IO () -> Property
 once = withTests 1 . property
@@ -30,11 +30,18 @@ once = withTests 1 . property
 -- | A diagnostic pointing at one character of the given source text.
 diagnosing :: Text -> Text -> GD
 diagnosing name text =
-  GD "boom" Nothing (buildContext src [(sp, Just (pretty ("here" :: Text)))])
-     Nothing Nothing [] Nothing Nothing
+  GD
+    "boom"
+    Nothing
+    (buildContext src [(sp, Just (pretty ("here" :: Text)))])
+    Nothing
+    Nothing
+    []
+    Nothing
+    Nothing
   where
     src = rightOrErr (mkNamedSource name text)
-    sp  = rightOrErr (mkSpan 0 1)
+    sp = rightOrErr (mkSpan 0 1)
 
 sampleDiag :: GD
 sampleDiag = diagnosing "demo.hs" "let x = 1\nlet y = 2\n"
@@ -58,7 +65,7 @@ tripwire = Highlighter "tripwire" (\_ _ -> error "the highlighter must not run u
 
 prop_applied :: PropertyT IO ()
 prop_applied = do
-  let with    = renderG (withHighlighter colourful colourConfig) sampleDiag
+  let with = renderG (withHighlighter colourful colourConfig) sampleDiag
       without = renderG colourConfig sampleDiag
   assert ("\ESC[38;5;201m" `T.isInfixOf` with)
   assert ("let x = 1" `T.isInfixOf` with)
@@ -87,9 +94,10 @@ prop_neverUnderColorNever = do
 prop_sourceEscapes :: PropertyT IO ()
 prop_sourceEscapes = do
   let d = diagnosing "evil.txt" "a\ESC[2Jb = 1\n"
-      outs = [ renderG plainConfig d
-             , renderG colourConfig d
-             , renderG (withHighlighter colourful colourConfig) d
-             , renderG (withHighlighter hostile colourConfig) d
-             ]
+      outs =
+        [ renderG plainConfig d,
+          renderG colourConfig d,
+          renderG (withHighlighter colourful colourConfig) d,
+          renderG (withHighlighter hostile colourConfig) d
+        ]
   assert (all (not . T.isInfixOf "\ESC[2J") outs)

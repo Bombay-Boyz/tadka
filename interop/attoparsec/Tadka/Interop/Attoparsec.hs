@@ -6,15 +6,15 @@
 --
 -- No compatibility guarantee.
 module Tadka.Interop.Attoparsec
-  ( consumedOffset
-  , consumedOffsetWith
-  , spanFromConsumed
-  ) where
+  ( consumedOffset,
+    consumedOffsetWith,
+    spanFromConsumed,
+  )
+where
 
-import           Data.Text (Text)
-import qualified Data.Text as T
-
-import           Tadka     (Span, SpanBuildError, mkSpan)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Tadka (Span, SpanBuildError, mkSpan)
 
 -- | Characters consumed before a failure, given the original input and the
 -- unconsumed remainder (from an attoparsec @Fail@\/@Done@ result).

@@ -135,27 +135,19 @@ jobs:
   # ---------------------------------------------------------------------------
   format:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Set up GHC and Cabal
-        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
-        with:
-          ghc-version: ${{ env.LATEST_GHC }}
-          cabal-version: ${{ env.CABAL_VERSION }}
-
-      - name: Cache tool installs
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.local/bin
-          key: format-tools-${{ runner.os }}-${{ env.LATEST_GHC }}-ormolu
-
-      - name: Install Ormolu
+      # A pinned release binary, verified by checksum: no compiler needed, and
+      # every contributor and CI run formats with exactly this version
+      # (`make format` needs the same one).
+      - name: Install Ormolu 0.9.0.0
         run: |
-          if [ ! -x "$HOME/.local/bin/ormolu" ]; then
-            cabal install ormolu --install-method=copy --installdir="$HOME/.local/bin" --overwrite-policy=always
-          fi
+          curl -fsSL -o ormolu.zip https://github.com/tweag/ormolu/releases/download/0.9.0.0/ormolu-x86_64-linux.zip
+          echo "367eb4969986504cf171f71f91e24ea5d7d9d97c41701e8e6eef9b642fd0d201  ormolu.zip" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          unzip -q ormolu.zip -d "$HOME/.local/bin"
+          chmod +x "$HOME/.local/bin/ormolu"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Check formatting
@@ -333,6 +325,8 @@ jobs:
   # ---------------------------------------------------------------------------
   coverage:
     runs-on: ubuntu-latest
+    # Report-only until it has been green once on `main` (see docs/RELEASING.md);
+    # then delete this line.
     continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -343,13 +337,13 @@ jobs:
           ghc-version: ${{ env.LATEST_GHC }}
           cabal-version: ${{ env.CABAL_VERSION }}
 
-      - name: Tests with coverage
-        run: cabal test golden props docs interop --enable-coverage --test-show-details=direct
+      # Expose the dependencies to a plain `ghc` through an environment file,
+      # so tools/coverage.sh can compile the suites with -fhpc directly.
+      - name: Install dependencies
+        run: cabal build all --only-dependencies --enable-tests --write-ghc-environment-files=always
 
-      - name: Collect HPC reports
-        run: |
-          mkdir -p coverage
-          find dist-newstyle -type d -name html -path '*hpc*' -exec cp -r {} coverage/ \; || true
+      - name: Coverage (enforces MIN_COVERAGE)
+        run: sh tools/coverage.sh
 
       - name: Upload coverage
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

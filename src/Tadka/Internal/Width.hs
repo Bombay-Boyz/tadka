@@ -1,33 +1,37 @@
-
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Width
   ( -- * Display width
-    charWidth
-  , textWidth
-    -- * Tab-aware display columns
-  , displayColumnAt
-  , expandTabs
-    -- * Grapheme-cluster-break properties (UAX #29)
-  , GBProp (..)
-  , graphemeBreakProperty
-  , isExtendedPictographic
-    -- * Grapheme clustering (UAX #29), built from the two properties above
-  , graphemeClusters
-  , clusterWidth
-    -- * Provenance
-  , ucdVersion
-  ) where
+    charWidth,
+    textWidth,
 
-import           Data.Array            (Array, bounds, inRange, listArray, (!))
-import           Data.Char             (isDigit, ord)
-import           Data.List             (sortOn)
-import qualified Data.Text.Lazy         as TL
-import qualified Data.Text.Lazy.Builder as TB
-import           Data.Maybe            (fromMaybe)
-import           Data.Text             (Text)
-import qualified Data.Text             as T
-import           Tadka.Internal.Width.Table
+    -- * Tab-aware display columns
+    displayColumnAt,
+    expandTabs,
+
+    -- * Grapheme-cluster-break properties (UAX #29)
+    GBProp (..),
+    graphemeBreakProperty,
+    isExtendedPictographic,
+
+    -- * Grapheme clustering (UAX #29), built from the two properties above
+    graphemeClusters,
+    clusterWidth,
+
+    -- * Provenance
+    ucdVersion,
+  )
+where
+
+import Data.Array (Array, bounds, inRange, listArray, (!))
+import Data.Char (isDigit, ord)
+import Data.List (sortOn)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Lazy qualified as TL
+import Data.Text.Lazy.Builder qualified as TB
+import Tadka.Internal.Width.Table
 
 -- | The Grapheme_Cluster_Break property value of a code point (UAX #29),
 -- with 'GBOther' as the catch-all. @Extended_Pictographic@ is tracked
@@ -50,16 +54,15 @@ data GBProp
   | GBLVT
   deriving (Eq, Show, Enum, Bounded)
 
-
 -- | The number of terminal columns a character occupies: 0 for combining and
 -- format characters, 2 for wide (East Asian) characters and emoji presentation,
 -- 1 otherwise. Follows the Unicode version the width table was generated from.
 charWidth :: Char -> Int
 charWidth c =
   let x = ord c
-  in if inRanges zeroArr x
-       then 0
-       else if inRanges wideArr x then 2 else 1
+   in if inRanges zeroArr x
+        then 0
+        else if inRanges wideArr x then 2 else 1
 
 -- | Display width of a 'Text': the sum of its grapheme clusters' widths (see
 -- 'graphemeClusters' and 'clusterWidth'). Text in which no cluster can span
@@ -68,7 +71,7 @@ charWidth c =
 textWidth :: Text -> Int
 textWidth t
   | isSimple t = T.foldl' (\acc c -> acc + charWidth c) 0 t
-  | otherwise  = sum (map clusterWidth (graphemeClusters t))
+  | otherwise = sum (map clusterWidth (graphemeClusters t))
 
 -- | True when every code point is below U+0300 and none is a carriage
 -- return. The generated table has no Extend, ZWJ, SpacingMark, Prepend,
@@ -92,10 +95,10 @@ isSimple = T.all (\c -> c < '\x300' && c /= '\r')
 displayColumnAt :: Int -> Text -> Int -> Int
 displayColumnAt tw line n
   | isSimple prefix = T.foldl' stepChar 0 prefix
-  | otherwise       = go 0 (graphemeClusters prefix)
+  | otherwise = go 0 (graphemeClusters prefix)
   where
     prefix = T.take (max 0 n) line
-    w      = max 1 tw
+    w = max 1 tw
 
     stepChar :: Int -> Char -> Int
     stepChar col c
@@ -103,10 +106,10 @@ displayColumnAt tw line n
       | otherwise = col + charWidth c
 
     go :: Int -> [Text] -> Int
-    go !col []         = col
+    go !col [] = col
     go !col (cl : cls)
       | cl == tabCluster = go (col + (w - (col `mod` w))) cls
-      | otherwise        = go (col + clusterWidth cl) cls
+      | otherwise = go (col + clusterWidth cl) cls
 
 tabCluster :: Text
 tabCluster = T.singleton '\t'
@@ -118,9 +121,9 @@ tabCluster = T.singleton '\t'
 -- tab width below 1 is treated as 1.
 expandTabs :: Int -> Text -> Text
 expandTabs tw line
-  | not (T.any (== '\t') line) = line   -- clusters concatenate back to the input
+  | not (T.any (== '\t') line) = line -- clusters concatenate back to the input
   | isSimple line = TL.toStrict (TB.toLazyText (snd (T.foldl' stepChar (0, mempty) line)))
-  | otherwise     = TL.toStrict (TB.toLazyText (go 0 mempty (graphemeClusters line)))
+  | otherwise = TL.toStrict (TB.toLazyText (go 0 mempty (graphemeClusters line)))
   where
     w = max 1 tw
 
@@ -133,7 +136,7 @@ expandTabs tw line
       | otherwise = (col + charWidth c, acc <> TB.singleton c)
 
     go :: Int -> TB.Builder -> [Text] -> TB.Builder
-    go !_   acc []         = acc
+    go !_ acc [] = acc
     go !col acc (cl : cls)
       | cl == tabCluster =
           let n = w - (col `mod` w) in go (col + n) (acc <> pad n) cls
@@ -177,35 +180,39 @@ data ExtPictRun = XPNone | XPOpen | XPClosedByZWJ
 -- (GB11), and whether an odd, as-yet-unpaired run of
 -- 'GBRegionalIndicator' characters ends here (GB12\/GB13).
 data ClusterState = ClusterState
-  { csProp       :: !GBProp
-  , csExtPictRun :: !ExtPictRun
-  , csRIOdd      :: !Bool
+  { csProp :: !GBProp,
+    csExtPictRun :: !ExtPictRun,
+    csRIOdd :: !Bool
   }
 
 startState :: Char -> ClusterState
-startState c = ClusterState
-  { csProp       = p
-  , csExtPictRun = if isExtendedPictographic c then XPOpen else XPNone
-  , csRIOdd      = p == GBRegionalIndicator
-  }
-  where p = graphemeBreakProperty c
+startState c =
+  ClusterState
+    { csProp = p,
+      csExtPictRun = if isExtendedPictographic c then XPOpen else XPNone,
+      csRIOdd = p == GBRegionalIndicator
+    }
+  where
+    p = graphemeBreakProperty c
 
 -- | The state after a character has been decided to join the current
 -- cluster (i.e. 'breakBefore' said not to break before it).
 advanceState :: ClusterState -> Char -> ClusterState
-advanceState prev c = ClusterState
-  { csProp       = p
-  , csExtPictRun = nextExtPictRun (csExtPictRun prev) c p
-  , csRIOdd      = p == GBRegionalIndicator && not (csRIOdd prev)
-  }
-  where p = graphemeBreakProperty c
+advanceState prev c =
+  ClusterState
+    { csProp = p,
+      csExtPictRun = nextExtPictRun (csExtPictRun prev) c p,
+      csRIOdd = p == GBRegionalIndicator && not (csRIOdd prev)
+    }
+  where
+    p = graphemeBreakProperty c
 
 nextExtPictRun :: ExtPictRun -> Char -> GBProp -> ExtPictRun
 nextExtPictRun run c p
-  | isExtendedPictographic c     = XPOpen
+  | isExtendedPictographic c = XPOpen
   | run == XPOpen, p == GBExtend = XPOpen
-  | run == XPOpen, p == GBZWJ    = XPClosedByZWJ
-  | otherwise                    = XPNone
+  | run == XPOpen, p == GBZWJ = XPClosedByZWJ
+  | otherwise = XPNone
 
 -- | UAX #29 rules GB3-GB9b\/GB11\/GB12\/GB13: should a cluster boundary be
 -- inserted between the character 'ClusterState' describes and the next
@@ -213,20 +220,23 @@ nextExtPictRun run c p
 -- tried in the Unicode-specified order; the first that applies decides.
 breakBefore :: ClusterState -> Char -> Bool
 breakBefore prev c
-  | p1 == GBCR, p2 == GBLF                               = False -- GB3
-  | p1 `elem` [GBControl, GBCR, GBLF]                     = True  -- GB4
-  | p2 `elem` [GBControl, GBCR, GBLF]                     = True  -- GB5
-  | p1 == GBL, p2 `elem` [GBL, GBV, GBLV, GBLVT]          = False -- GB6
-  | p1 `elem` [GBLV, GBV], p2 `elem` [GBV, GBT]           = False -- GB7
-  | p1 `elem` [GBLVT, GBT], p2 == GBT                     = False -- GB8
-  | p2 == GBExtend || p2 == GBZWJ                         = False -- GB9
-  | p2 == GBSpacingMark                                   = False -- GB9a
-  | p1 == GBPrepend                                       = False -- GB9b
-  | csExtPictRun prev == XPClosedByZWJ, isExtendedPictographic c
-                                                            = False -- GB11
-  | p1 == GBRegionalIndicator, p2 == GBRegionalIndicator, csRIOdd prev
-                                                            = False -- GB12/GB13
-  | otherwise                                              = True  -- GB999
+  | p1 == GBCR, p2 == GBLF = False -- GB3
+  | p1 `elem` [GBControl, GBCR, GBLF] = True -- GB4
+  | p2 `elem` [GBControl, GBCR, GBLF] = True -- GB5
+  | p1 == GBL, p2 `elem` [GBL, GBV, GBLV, GBLVT] = False -- GB6
+  | p1 `elem` [GBLV, GBV], p2 `elem` [GBV, GBT] = False -- GB7
+  | p1 `elem` [GBLVT, GBT], p2 == GBT = False -- GB8
+  | p2 == GBExtend || p2 == GBZWJ = False -- GB9
+  | p2 == GBSpacingMark = False -- GB9a
+  | p1 == GBPrepend = False -- GB9b
+  | csExtPictRun prev == XPClosedByZWJ,
+    isExtendedPictographic c =
+      False -- GB11
+  | p1 == GBRegionalIndicator,
+    p2 == GBRegionalIndicator,
+    csRIOdd prev =
+      False -- GB12/GB13
+  | otherwise = True -- GB999
   where
     p1 = csProp prev
     p2 = graphemeBreakProperty c
@@ -240,14 +250,14 @@ breakBefore prev c
 -- implicitly did before this was wired in.
 graphemeClusters :: Text -> [Text]
 graphemeClusters t = case T.uncons t of
-  Nothing        -> []
+  Nothing -> []
   Just (c0, rest) -> map T.pack (go (startState c0) [c0] (T.unpack rest))
   where
     go :: ClusterState -> [Char] -> [Char] -> [[Char]]
-    go _  acc []       = [reverse acc]
+    go _ acc [] = [reverse acc]
     go st acc (c : cs)
       | breakBefore st c = reverse acc : go (startState c) [c] cs
-      | otherwise        = go (advanceState st c) (c : acc) cs
+      | otherwise = go (advanceState st c) (c : acc) cs
 
 -- | Display width of one grapheme cluster (as produced by 'graphemeClusters').
 --
@@ -262,9 +272,9 @@ clusterWidth :: Text -> Int
 clusterWidth cluster = case T.uncons cluster of
   Nothing -> 0
   Just (c0, rest)
-    | T.null rest               -> charWidth c0
+    | T.null rest -> charWidth c0
     | emojiPresentation c0 rest -> 2
-    | otherwise                 -> charWidth c0
+    | otherwise -> charWidth c0
 
 -- | Whether a multi-code-point cluster (leading code point and the rest)
 -- renders as a two-cell emoji: a flag (two regional indicators), a base
@@ -272,15 +282,15 @@ clusterWidth cluster = case T.uncons cluster of
 -- a base followed by a skin-tone modifier, or a ZWJ sequence of pictographs.
 emojiPresentation :: Char -> Text -> Bool
 emojiPresentation c0 rest =
-     (isRI c0 && T.any isRI rest)
-  || (basePict && T.any (== '\xFE0F') rest)
-  || (basePict && T.any isEmojiModifier rest)
-  || (basePict && T.any (== '\x200D') rest && T.any isExtendedPictographic rest)
+  (isRI c0 && T.any isRI rest)
+    || (basePict && T.any (== '\xFE0F') rest)
+    || (basePict && T.any isEmojiModifier rest)
+    || (basePict && T.any (== '\x200D') rest && T.any isExtendedPictographic rest)
   where
     basePict = isExtendedPictographic c0 || isKeycapBase c0
-    isRI c   = graphemeBreakProperty c == GBRegionalIndicator
+    isRI c = graphemeBreakProperty c == GBRegionalIndicator
     isEmojiModifier c = c >= '\x1F3FB' && c <= '\x1F3FF'
-    isKeycapBase c    = c == '#' || c == '*' || isDigit c
+    isKeycapBase c = c == '#' || c == '*' || isDigit c
 
 -- Range arrays, built once from the generated ascending, coalesced lists.
 
@@ -298,11 +308,19 @@ gbArr = listArray (0, length tagged - 1) (sortOn (\(lo, _, _) -> lo) tagged)
   where
     tagged =
       concat
-        [ tag GBCR gbCR, tag GBLF gbLF, tag GBControl gbControl
-        , tag GBExtend gbExtend, tag GBZWJ gbZWJ
-        , tag GBRegionalIndicator gbRegionalIndicator
-        , tag GBPrepend gbPrepend, tag GBSpacingMark gbSpacingMark
-        , tag GBL gbL, tag GBV gbV, tag GBT gbT, tag GBLV gbLV, tag GBLVT gbLVT
+        [ tag GBCR gbCR,
+          tag GBLF gbLF,
+          tag GBControl gbControl,
+          tag GBExtend gbExtend,
+          tag GBZWJ gbZWJ,
+          tag GBRegionalIndicator gbRegionalIndicator,
+          tag GBPrepend gbPrepend,
+          tag GBSpacingMark gbSpacingMark,
+          tag GBL gbL,
+          tag GBV gbV,
+          tag GBT gbT,
+          tag GBLV gbLV,
+          tag GBLVT gbLVT
         ]
     tag p = map (\(lo, hi) -> (lo, hi, p))
 
@@ -316,7 +334,7 @@ mkArr xs = listArray (0, length xs - 1) xs
 atMay :: Array Int e -> Int -> Maybe e
 atMay arr i
   | inRange (bounds arr) i = Just (arr ! i)
-  | otherwise              = Nothing
+  | otherwise = Nothing
 
 inRanges :: Array Int (Int, Int) -> Int -> Bool
 inRanges arr x = go lo0 hi0
@@ -326,12 +344,13 @@ inRanges arr x = go lo0 hi0
       | lo > hi = False
       | otherwise =
           case atMay arr ((lo + hi) `div` 2) of
-            Nothing     -> False          -- unreachable: lo <= mid <= hi
+            Nothing -> False -- unreachable: lo <= mid <= hi
             Just (a, b)
-              | x < a     -> go lo (mid - 1)
-              | x > b     -> go (mid + 1) hi
+              | x < a -> go lo (mid - 1)
+              | x > b -> go (mid + 1) hi
               | otherwise -> True
-          where mid = (lo + hi) `div` 2
+      where
+        mid = (lo + hi) `div` 2
 
 -- | Binary search returning the payload of the range containing @x@, if any.
 searchRanges :: Array Int (Int, Int, a) -> Int -> Maybe a
@@ -342,9 +361,10 @@ searchRanges arr x = go lo0 hi0
       | lo > hi = Nothing
       | otherwise =
           case atMay arr ((lo + hi) `div` 2) of
-            Nothing        -> Nothing      -- unreachable: lo <= mid <= hi
+            Nothing -> Nothing -- unreachable: lo <= mid <= hi
             Just (a, b, v)
-              | x < a     -> go lo (mid - 1)
-              | x > b     -> go (mid + 1) hi
+              | x < a -> go lo (mid - 1)
+              | x > b -> go (mid + 1) hi
               | otherwise -> Just v
-          where mid = (lo + hi) `div` 2
+      where
+        mid = (lo + hi) `div` 2

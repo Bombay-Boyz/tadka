@@ -29,19 +29,19 @@
 -- run the generator and review the diff of @Table.hs@.
 module Main (main) where
 
-import           Control.Exception (IOException, try)
-import           Control.Monad     (forM, unless, when)
-import           GHC.IO.Encoding   (setLocaleEncoding, utf8)
-import           Data.List         (sort)
-import           Data.Text         (Text)
-import qualified Data.Text         as T
-import qualified Data.Text.IO      as TIO
-import           Numeric           (readHex)
-import           System.Directory  (createDirectoryIfMissing, doesFileExist)
-import           System.Environment (getArgs)
-import           System.Exit       (die)
-import           System.FilePath   ((</>))
-import           System.Process    (callProcess, readProcess)
+import Control.Exception (IOException, try)
+import Control.Monad (forM, unless, when)
+import Data.List (sort)
+import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
+import GHC.IO.Encoding (setLocaleEncoding, utf8)
+import Numeric (readHex)
+import System.Directory (createDirectoryIfMissing, doesFileExist)
+import System.Environment (getArgs)
+import System.Exit (die)
+import System.FilePath ((</>))
+import System.Process (callProcess, readProcess)
 
 -- | Pinned Unicode Character Database version. Bump deliberately and rerun.
 ucdVersion :: String
@@ -59,10 +59,10 @@ outFile = "src" </> "Tadka" </> "Internal" </> "Width" </> "Table.hs"
 -- | (relative-url-path, cached-basename) for each source file we consume.
 sources :: [(String, FilePath)]
 sources =
-  [ ("EastAsianWidth.txt",                     "EastAsianWidth.txt")
-  , ("extracted/DerivedGeneralCategory.txt",   "DerivedGeneralCategory.txt")
-  , ("auxiliary/GraphemeBreakProperty.txt",    "GraphemeBreakProperty.txt")
-  , ("emoji/emoji-data.txt",                   "emoji-data.txt")
+  [ ("EastAsianWidth.txt", "EastAsianWidth.txt"),
+    ("extracted/DerivedGeneralCategory.txt", "DerivedGeneralCategory.txt"),
+    ("auxiliary/GraphemeBreakProperty.txt", "GraphemeBreakProperty.txt"),
+    ("emoji/emoji-data.txt", "emoji-data.txt")
   ]
 
 checksumFile :: FilePath
@@ -70,10 +70,10 @@ checksumFile = "tools" </> "ucd-checksums.txt"
 
 main :: IO ()
 main = do
-  setLocaleEncoding utf8  -- UCD files are UTF-8; ambient locale may be POSIX
+  setLocaleEncoding utf8 -- UCD files are UTF-8; ambient locale may be POSIX
   args <- getArgs
   let recordMode = "--record" `elem` args
-      checkMode  = "--check"  `elem` args
+      checkMode = "--check" `elem` args
   putStrLn ("tadka width-table generator - UCD " <> ucdVersion)
   createDirectoryIfMissing True cacheDir
   mapM_ ensureCached sources
@@ -82,19 +82,19 @@ main = do
     pure (ucdVersion <> "/" <> name, d)
   if recordMode
     then do
-      writeFile checksumFile (unlines [ d <> "  " <> k | (k, d) <- digests ])
+      writeFile checksumFile (unlines [d <> "  " <> k | (k, d) <- digests])
       putStrLn ("wrote " <> checksumFile)
     else verifyDigests digests
 
   eaw <- readUcd "EastAsianWidth.txt"
-  gc  <- readUcd "DerivedGeneralCategory.txt"
+  gc <- readUcd "DerivedGeneralCategory.txt"
   gbp <- readUcd "GraphemeBreakProperty.txt"
   emo <- readUcd "emoji-data.txt"
 
-  let wide      = coalesce [ r | (r, p) <- eaw, p == "W" || p == "F" ]
-      zeroWidth = coalesce [ r | (r, p) <- gc,  p `elem` ["Mn", "Me", "Cf"] ]
-      gbFor nm  = coalesce [ r | (r, p) <- gbp, p == nm ]
-      extPict   = coalesce [ r | (r, p) <- emo, p == "Extended_Pictographic" ]
+  let wide = coalesce [r | (r, p) <- eaw, p == "W" || p == "F"]
+      zeroWidth = coalesce [r | (r, p) <- gc, p `elem` ["Mn", "Me", "Cf"]]
+      gbFor nm = coalesce [r | (r, p) <- gbp, p == nm]
+      extPict = coalesce [r | (r, p) <- emo, p == "Extended_Pictographic"]
 
   -- Sanity: a truncated or wrongly parsed file must not produce a table that
   -- quietly treats every character as narrow.
@@ -111,9 +111,15 @@ main = do
         else die (outFile <> " differs from a regeneration; run the generator and commit the result")
     else do
       writeFile outFile new
-      putStrLn ("wrote " <> outFile
-                <> " (wide=" <> show (length wide)
-                <> ", zero=" <> show (length zeroWidth) <> " ranges)")
+      putStrLn
+        ( "wrote "
+            <> outFile
+            <> " (wide="
+            <> show (length wide)
+            <> ", zero="
+            <> show (length zeroWidth)
+            <> " ranges)"
+        )
 
 -- | SHA-256 of a file, via @sha256sum@ or, where that is missing, @shasum -a 256@.
 sha256 :: FilePath -> IO String
@@ -121,7 +127,7 @@ sha256 path = do
   r <- try (readProcess "sha256sum" [path] "") :: IO (Either IOException String)
   out <- case r of
     Right o -> pure o
-    Left _  -> readProcess "shasum" ["-a", "256", path] ""
+    Left _ -> readProcess "shasum" ["-a", "256", path] ""
   pure (takeWhile (/= ' ') out)
 
 -- | Compare downloaded files with the committed digests. A mismatch is fatal;
@@ -129,19 +135,35 @@ sha256 path = do
 verifyDigests :: [(String, String)] -> IO ()
 verifyDigests digests = do
   haveFile <- doesFileExist checksumFile
-  recorded <- if haveFile
-    then do
-      t <- readFile checksumFile
-      pure [ (k, d) | l <- lines t, [d, k] <- [words l] ]
-    else pure []
-  mapM_ (\(k, d) -> case lookup k recorded of
-            Nothing -> putStrLn ("warning: no recorded SHA-256 for " <> k
-                                 <> " (run with --record, review, commit " <> checksumFile <> ")")
-            Just want
-              | want == d -> pure ()
-              | otherwise -> die ("SHA-256 mismatch for " <> k <> "\n  recorded: " <> want
-                                  <> "\n  actual:   " <> d))
-        digests
+  recorded <-
+    if haveFile
+      then do
+        t <- readFile checksumFile
+        pure [(k, d) | l <- lines t, [d, k] <- [words l]]
+      else pure []
+  mapM_
+    ( \(k, d) -> case lookup k recorded of
+        Nothing ->
+          putStrLn
+            ( "warning: no recorded SHA-256 for "
+                <> k
+                <> " (run with --record, review, commit "
+                <> checksumFile
+                <> ")"
+            )
+        Just want
+          | want == d -> pure ()
+          | otherwise ->
+              die
+                ( "SHA-256 mismatch for "
+                    <> k
+                    <> "\n  recorded: "
+                    <> want
+                    <> "\n  actual:   "
+                    <> d
+                )
+    )
+    digests
 
 -- | Download a source file into the cache if it is not already present.
 ensureCached :: (String, FilePath) -> IO ()
@@ -160,7 +182,7 @@ readUcd name = do
   contents <- TIO.readFile (cacheDir </> name)
   case concat <$> traverse parseLine (T.lines contents) of
     Right ranges -> pure ranges
-    Left err     -> die ("gen-width-table: " <> name <> ": " <> err)
+    Left err -> die ("gen-width-table: " <> name <> ": " <> err)
 
 -- | Parse one UCD data line into a code-point range and its property value.
 -- Comments (@#@ onward) and blank lines yield no result. Total: failure is
@@ -168,99 +190,105 @@ readUcd name = do
 parseLine :: Text -> Either String [((Int, Int), Text)]
 parseLine raw =
   case T.strip (T.takeWhile (/= '#') raw) of
-    body | T.null body -> Right []
-         | otherwise ->
-             case map T.strip (T.splitOn ";" body) of
-               (codes : prop : _) -> (\r -> [(r, prop)]) <$> parseCodes codes
-               _                  -> Right []
+    body
+      | T.null body -> Right []
+      | otherwise ->
+          case map T.strip (T.splitOn ";" body) of
+            (codes : prop : _) -> (\r -> [(r, prop)]) <$> parseCodes codes
+            _ -> Right []
 
 parseCodes :: Text -> Either String (Int, Int)
 parseCodes t =
   case traverse hex (T.splitOn ".." t) of
-    Right [x]    -> Right (x, x)
+    Right [x] -> Right (x, x)
     Right [a, b] -> Right (a, b)
-    Right _      -> Left ("malformed code range: " <> T.unpack t)
-    Left err     -> Left err
+    Right _ -> Left ("malformed code range: " <> T.unpack t)
+    Left err -> Left err
 
 hex :: Text -> Either String Int
 hex t = case readHex (T.unpack t) of
   [(n, "")] -> Right n
-  _         -> Left ("bad hex: " <> T.unpack t)
+  _ -> Left ("bad hex: " <> T.unpack t)
 
 -- | Sort and merge adjacent/overlapping ranges into a minimal ascending list.
 coalesce :: [(Int, Int)] -> [(Int, Int)]
 coalesce = go . sort
   where
-    go []  = []
+    go [] = []
     go [r] = [r]
     go ((a, b) : (c, d) : rest)
       | c <= b + 1 = go ((a, max b d) : rest)
-      | otherwise  = (a, b) : go ((c, d) : rest)
+      | otherwise = (a, b) : go ((c, d) : rest)
 
 -- | Emit the generated module. Grapheme-break properties are written as one
 -- list per property so the generated file has no dependency on the @GBProp@
 -- type (which lives in the hand-written 'Tadka.Internal.Width').
-renderModule
-  :: [(Int, Int)]
-  -> [(Int, Int)]
-  -> (Text -> [(Int, Int)])
-  -> [(Int, Int)]
-  -> String
-renderModule wide zeroWidth gbFor extPict = unlines $
-  [ "-- | GENERATED by tools/gen-width-table.hs - DO NOT EDIT BY HAND."
-  , "-- Unicode Character Database version: " <> ucdVersion <> "."
-  , "-- Regenerate with: runghc tools/gen-width-table.hs"
-  , "--"
-  , "-- No compatibility guarantee (internal). Each list is ascending and"
-  , "-- coalesced; entries are inclusive @(lo, hi)@ code-point ranges."
-  , "module Tadka.Internal.Width.Table"
-  , "  ( ucdVersion"
-  , "  , wideRanges"
-  , "  , zeroWidthRanges"
-  , "  , gbCR, gbLF, gbControl, gbExtend, gbZWJ, gbRegionalIndicator"
-  , "  , gbPrepend, gbSpacingMark, gbL, gbV, gbT, gbLV, gbLVT"
-  , "  , gbExtendedPictographic"
-  , "  ) where"
-  , ""
-  , "-- | The UCD version this table was generated from."
-  , "ucdVersion :: String"
-  , "ucdVersion = " <> show ucdVersion
-  , ""
-  ] ++ renderList "wideRanges" wide
-    ++ renderList "zeroWidthRanges" zeroWidth
-    ++ renderList "gbCR"                 (gbFor "CR")
-    ++ renderList "gbLF"                 (gbFor "LF")
-    ++ renderList "gbControl"            (gbFor "Control")
-    ++ renderList "gbExtend"             (gbFor "Extend")
-    ++ renderList "gbZWJ"                (gbFor "ZWJ")
-    ++ renderList "gbRegionalIndicator"  (gbFor "Regional_Indicator")
-    ++ renderList "gbPrepend"            (gbFor "Prepend")
-    ++ renderList "gbSpacingMark"        (gbFor "SpacingMark")
-    ++ renderList "gbL"                  (gbFor "L")
-    ++ renderList "gbV"                  (gbFor "V")
-    ++ renderList "gbT"                  (gbFor "T")
-    ++ renderList "gbLV"                 (gbFor "LV")
-    ++ renderList "gbLVT"                (gbFor "LVT")
-    ++ renderList "gbExtendedPictographic" extPict
+renderModule ::
+  [(Int, Int)] ->
+  [(Int, Int)] ->
+  (Text -> [(Int, Int)]) ->
+  [(Int, Int)] ->
+  String
+renderModule wide zeroWidth gbFor extPict =
+  unlines $
+    [ "-- | GENERATED by tools/gen-width-table.hs - DO NOT EDIT BY HAND.",
+      "-- Unicode Character Database version: " <> ucdVersion <> ".",
+      "-- Regenerate with: runghc tools/gen-width-table.hs",
+      "--",
+      "-- No compatibility guarantee (internal). Each list is ascending and",
+      "-- coalesced; entries are inclusive @(lo, hi)@ code-point ranges.",
+      "module Tadka.Internal.Width.Table",
+      "  ( ucdVersion",
+      "  , wideRanges",
+      "  , zeroWidthRanges",
+      "  , gbCR, gbLF, gbControl, gbExtend, gbZWJ, gbRegionalIndicator",
+      "  , gbPrepend, gbSpacingMark, gbL, gbV, gbT, gbLV, gbLVT",
+      "  , gbExtendedPictographic",
+      "  ) where",
+      "",
+      "-- | The UCD version this table was generated from.",
+      "ucdVersion :: String",
+      "ucdVersion = " <> show ucdVersion,
+      ""
+    ]
+      ++ renderList "wideRanges" wide
+      ++ renderList "zeroWidthRanges" zeroWidth
+      ++ renderList "gbCR" (gbFor "CR")
+      ++ renderList "gbLF" (gbFor "LF")
+      ++ renderList "gbControl" (gbFor "Control")
+      ++ renderList "gbExtend" (gbFor "Extend")
+      ++ renderList "gbZWJ" (gbFor "ZWJ")
+      ++ renderList "gbRegionalIndicator" (gbFor "Regional_Indicator")
+      ++ renderList "gbPrepend" (gbFor "Prepend")
+      ++ renderList "gbSpacingMark" (gbFor "SpacingMark")
+      ++ renderList "gbL" (gbFor "L")
+      ++ renderList "gbV" (gbFor "V")
+      ++ renderList "gbT" (gbFor "T")
+      ++ renderList "gbLV" (gbFor "LV")
+      ++ renderList "gbLVT" (gbFor "LVT")
+      ++ renderList "gbExtendedPictographic" extPict
 
 renderList :: String -> [(Int, Int)] -> [String]
 renderList name ranges =
-  [ name <> " :: [(Int, Int)]"
-  , name <> " ="
-  ] ++ body ++ [""]
+  [ name <> " :: [(Int, Int)]",
+    name <> " ="
+  ]
+    ++ body
+    ++ [""]
   where
     body = case ranges of
       [] -> ["  []"]
-      _  -> zipWith prefix ("  [ " : repeat "  , ") ranges ++ ["  ]"]
+      _ -> zipWith prefix ("  [ " : repeat "  , ") ranges ++ ["  ]"]
     prefix p (lo, hi) = p <> "(0x" <> showHexU lo <> ", 0x" <> showHexU hi <> ")"
 
 showHexU :: Int -> String
 showHexU n =
   let s = showHexRaw n
-  in replicate (max 0 (4 - length s)) '0' ++ s
+   in replicate (max 0 (4 - length s)) '0' ++ s
   where
     showHexRaw x = if x == 0 then "0" else go x ""
     go 0 acc = acc
     go x acc = go (x `div` 16) (digit (x `mod` 16) : acc)
-    digit d | d < 10    = toEnum (fromEnum '0' + d)
-            | otherwise = toEnum (fromEnum 'A' + d - 10)
+    digit d
+      | d < 10 = toEnum (fromEnum '0' + d)
+      | otherwise = toEnum (fromEnum 'A' + d - 10)
