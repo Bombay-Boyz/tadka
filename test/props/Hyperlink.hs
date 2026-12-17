@@ -1,7 +1,7 @@
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | OSC 8 hyperlinks (post-v1 hardening item 1). The resolver proofs pin
+-- | OSC 8 hyperlinks. The resolver proofs pin
 -- exactly how 'HyperlinkAuto' becomes concrete, one-for-one with
 -- "TermColor"'s colour proofs; the render proofs pin that wrapping touches
 -- only the @= see:@ URL and nothing else — so a diagnostic with no URL is

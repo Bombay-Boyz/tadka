@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Tab-stop expansion (post-v1 hardening): tabs in rendered source lines
+-- | Tab-stop expansion: tabs in rendered source lines
 -- expand to the next tab stop, and carets align under the /expanded/ source.
 -- The alignment property is the mathematical statement of the fix: a caret's
 -- leading-space count equals the display width of the tab-expanded source that

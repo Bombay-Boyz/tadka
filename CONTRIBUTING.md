@@ -63,3 +63,7 @@ Thanks for taking a look. This is a small, one-person project — bug reports, d
   ## Opening a PR
   
   Small and focused is easier to review than large and sweeping. Include a test if the change isn't purely cosmetic. Not sure an idea fits? Open an issue and ask first — saves us both time if the answer turns out to be "that's out of scope."
+
+## Commits
+
+Use Conventional Commit subjects (`fix:`, `feat:`, `docs:`, `test:`, `ci:`, `chore:`), in the imperative, saying what changed (`fix: accept tab-indented GHC spans`, not `Patch3`). Do not commit build output, patches, review notes or generated reports; `make check-tree` and CI job `hygiene` check that. Comments state an invariant or a reason; project history belongs in `CHANGELOG.md`.

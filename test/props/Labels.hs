@@ -3,7 +3,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TemplateHaskell #-}
 
--- | Primary/secondary labels (post-v1 hardening): the report location anchors
+-- | Primary/secondary labels: the report location anchors
 -- on the first primary label, JSON exposes an explicit @primary@ flag, and the
 -- derive path (with @specSecondaryLabelFields@) renders identically to a manual
 -- @buildContextWith@ instance — keeping the two doors symmetric for kinds too.

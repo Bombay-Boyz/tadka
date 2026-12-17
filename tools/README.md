@@ -25,3 +25,10 @@ Developer tooling that is **not** part of the published package.
 - `test-all-ghc.sh` — builds and tests under every supported GHC with `ghcup`.
 - `unused-top-level.py` — a rough dead-code finder (a text scan; use `weeder` or
   HPC coverage for a precise answer).
+- `check-tree-clean.sh` — fails if the tracked tree contains build output
+  (`dist-*/`, object and interface files), review artefacts (`*.patch`,
+  `verify-report*`), files over 2 MB, or development-process notes in code
+  comments. Run: `sh tools/check-tree-clean.sh` (`make check-tree`). CI job `hygiene`.
+- `check-test-modules.sh` — fails if a property-test module is missing from
+  `tadka.cabal` or, when it defines a test group, from `test/props/Main.hs`.
+  Run: `sh tools/check-test-modules.sh` (`make check-test-modules`).

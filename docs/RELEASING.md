@@ -27,3 +27,14 @@ builds and tests on its own. Follow the steps in order.
 9. **Publish `tadka-highlight`** after `tadka`, if it changed.
 
 Never rewrite a published tag or history. A mistake is fixed by a new release.
+
+## Tags and history
+
+- Tag exactly the commit that CI passed and that the source distribution was
+  built from. Do not tag a later commit, and do not create a second tag for the
+  same version.
+- Versions are four-component PVP versions (`A.B.C.D`); a tag is `vA.B.C.D`.
+- Build output never enters the tree. Lower-bounds and other scratch builds use
+  a directory matching `dist-*/`, which `.gitignore` covers; CI job `hygiene`
+  fails the build if such files are tracked.
+- Before pushing a release tag, run `make check-tree`.

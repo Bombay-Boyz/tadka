@@ -3,7 +3,7 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TemplateHaskell #-}
 
--- | Cause chain (post-v1 hardening): the "caused by" chain is depth- and
+-- | Cause chain: the "caused by" chain is depth- and
 -- cycle-safe exactly like @related@. A cause that loops back by 'diagnosticId'
 -- is cut (its marker renders at most once); an id-less loop is bounded by the
 -- depth budget. Generated cause chains are additionally covered by the

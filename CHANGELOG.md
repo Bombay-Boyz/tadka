@@ -2,6 +2,32 @@
 
 All notable changes are recorded here. 
 
+## Unreleased
+
+### Security
+
+- The sanitiser also neutralises characters that display as nothing: the
+  zero-width space (U+200B) and the word joiner and invisible operators
+  (U+2060 to U+2064). Characters that ordinary text needs are deliberately kept:
+  the zero-width joiner and non-joiner, the Unicode tag characters (the flags of
+  England, Scotland and Wales are tag sequences), the soft hyphen, the Arabic
+  number signs and the byte-order mark. A property test pins both lists.
+
+### Project
+
+- Build output (`dist-oldest/`, about 176 MB, committed by mistake in
+  `9fce392`) is no longer tracked, and `dist-*/` is ignored. `make lower-bounds`
+  builds the oldest allowed dependencies in the ignored `dist-lower/`.
+- `tools/check-tree-clean.sh` (CI job `hygiene`) fails on tracked build output,
+  review artefacts, files over 2 MB and development-process notes in code
+  comments; `tools/check-test-modules.sh` keeps the property-test module lists
+  in step with the directory.
+- The remaining development-process comments were rewritten as design notes or
+  removed.
+- The lint job now blocks. CI actions are pinned by commit SHA.
+- `.mailmap` unifies the two author names; `docs/RELEASING.md` and
+  `CONTRIBUTING.md` state the tagging and commit-message policy.
+
 ## 3.0.0.0
 
 A major release, and the first with the library's structure fixed. Untrusted text

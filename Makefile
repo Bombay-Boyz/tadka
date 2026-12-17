@@ -3,12 +3,12 @@
 HS_SOURCES := $(shell git ls-files '*.hs')
 
 
-.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock check-width-table check-json-schema check-haddock-coverage bench
+.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock check-width-table check-json-schema check-haddock-coverage check-tree check-test-modules lower-bounds bench
 
 build:
 	cabal build all
 
-test: test-golden test-props test-interop test-docs check-generated check-compile-fail
+test: test-golden test-props test-interop test-docs check-generated check-compile-fail check-tree check-test-modules
 
 # Requires ormolu on PATH (`cabal install ormolu` or `ghcup install ormolu`).
 # `format` rewrites files in place; `format-check` (used in CI) fails without
@@ -28,6 +28,18 @@ haddock:
 
 check-haddock-coverage:
 	sh tools/check-haddock-coverage.sh
+
+# No build output, review artefacts, oversized files or process notes tracked.
+check-tree:
+	sh tools/check-tree-clean.sh
+
+check-test-modules:
+	sh tools/check-test-modules.sh
+
+# The oldest allowed dependencies, in a build directory that git ignores
+# (`dist-*/`); never commit it.
+lower-bounds:
+	cabal build all --prefer-oldest --enable-tests --builddir=dist-lower
 
 check-width-table:
 	runghc tools/gen-width-table.hs --check

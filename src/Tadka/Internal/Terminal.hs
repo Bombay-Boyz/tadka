@@ -1,5 +1,5 @@
 -- | Terminal-capability detection and the pure resolution of @Auto@ render
--- modes into concrete ones (post-v1 hardening). Detection (the only IO here)
+-- modes into concrete ones. Detection (the only IO here)
 -- gathers capabilities; 'resolveConfig' — pure and total — turns 'ColorAuto',
 -- 'UnicodeAuto', and 'HyperlinkAuto' into concrete modes, so
 -- 'Tadka.Internal.Render.selectRenderer' stays pure. Explicit modes are always
