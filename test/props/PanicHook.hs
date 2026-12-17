@@ -6,29 +6,40 @@
 -- of its own because it changes process-wide state.
 module PanicHook (group) where
 
-import           Control.Exception      (evaluate, finally, toException)
-import           Control.Monad.IO.Class (liftIO)
-import           Data.List              (isInfixOf)
-import           GHC.Conc               (getUncaughtExceptionHandler,
-                                         setUncaughtExceptionHandler)
-import           System.Directory       (getTemporaryDirectory, removeFile)
-import           GHC.IO.Handle          (hDuplicate, hDuplicateTo)
-import           System.IO              (IOMode (ReadMode), hClose, hFlush, hGetContents,
-                                         hSetEncoding, openTempFile, stderr, utf8, withFile)
-
-import           Hedgehog
-
-import           Tadka
+import Control.Exception (evaluate, finally, toException)
+import Control.Monad.IO.Class (liftIO)
+import Data.List (isInfixOf)
+import GHC.Conc
+  ( getUncaughtExceptionHandler,
+    setUncaughtExceptionHandler,
+  )
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+import Hedgehog
+import System.Directory (getTemporaryDirectory, removeFile)
+import System.IO
+  ( IOMode (ReadMode),
+    hClose,
+    hFlush,
+    hGetContents,
+    hSetEncoding,
+    openTempFile,
+    stderr,
+    utf8,
+    withFile,
+  )
+import Tadka
 
 group :: Group
-group = Group "installPanicHook"
-  [ ("a diagnostic is reported on stderr, anything else goes to the old handler", prop_panicHook) ]
+group =
+  Group
+    "installPanicHook"
+    [("a diagnostic is reported on stderr, anything else goes to the old handler", prop_panicHook)]
 
 -- | Run an action with file descriptor 2 pointing at a temporary file, and
 -- return what was written to it.
 captureStderr :: IO () -> IO String
 captureStderr act = do
-  dir        <- getTemporaryDirectory
+  dir <- getTemporaryDirectory
   (path, tmp) <- openTempFile dir "tadka-stderr.txt"
   hFlush stderr
   saved <- hDuplicate stderr
@@ -45,13 +56,16 @@ captureStderr act = do
 prop_panicHook :: Property
 prop_panicHook = withTests 1 . property $ do
   previous <- liftIO getUncaughtExceptionHandler
-  (reported, other) <- liftIO $
-    (do installPanicHook (withColorMode ColorNever defaultConfig)
-        hook <- getUncaughtExceptionHandler
-        r <- captureStderr (hook (toException (DiagnosticException (SomeDiagnostic (adHoc "boom")))))
-        o <- captureStderr (hook (toException (userError "plain failure")))
-        pure (r, o))
-      `finally` setUncaughtExceptionHandler previous
+  (reported, other) <-
+    liftIO $
+      ( do
+          installPanicHook (withColorMode ColorNever defaultConfig)
+          hook <- getUncaughtExceptionHandler
+          r <- captureStderr (hook (toException (DiagnosticException (SomeDiagnostic (adHoc "boom")))))
+          o <- captureStderr (hook (toException (userError "plain failure")))
+          pure (r, o)
+      )
+        `finally` setUncaughtExceptionHandler previous
   -- A diagnostic is rendered as a report, with its severity heading.
   assert ("error" `isInfixOf` reported)
   assert ("boom" `isInfixOf` reported)

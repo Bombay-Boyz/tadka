@@ -7,30 +7,36 @@
 -- the ASCII\/Latin-1 fast path agrees with grapheme segmentation.
 module Unicode (group) where
 
-import           Data.Text            (Text)
-import qualified Data.Text            as T
-
-import           Hedgehog
-import qualified Hedgehog.Gen         as Gen
-import qualified Hedgehog.Range       as Range
-
-import           Tadka.Internal.Width (charWidth, clusterWidth, displayColumnAt, expandTabs,
-                                       graphemeClusters, textWidth)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Hedgehog
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Tadka.Internal.Width
+  ( charWidth,
+    clusterWidth,
+    displayColumnAt,
+    expandTabs,
+    graphemeClusters,
+    textWidth,
+  )
 
 group :: Group
-group = Group "Unicode display width"
-  [ ("narrow Extended_Pictographic symbols measure one cell", prop_narrowSymbols)
-  , ("emoji sequences measure two cells",                     prop_emojiSequences)
-  , ("a flag (two regional indicators) measures two cells",   prop_flags)
-  , ("combining marks add no width",                          prop_combining)
-  , ("East Asian wide characters measure two cells",          prop_cjk)
-  , ("a Hangul syllable measures two cells, however encoded", prop_hangul)
-  , ("a single character measures charWidth",                 prop_singleChar)
-  , ("grapheme clusters reassemble to the input",             prop_clustersConcat)
-  , ("textWidth is the sum of the cluster widths",            prop_widthIsSum)
-  , ("expandTabs leaves tab-free text unchanged",             prop_noTabIdentity)
-  , ("expandTabs preserves display width",                    prop_tabWidthConsistent)
-  ]
+group =
+  Group
+    "Unicode display width"
+    [ ("narrow Extended_Pictographic symbols measure one cell", prop_narrowSymbols),
+      ("emoji sequences measure two cells", prop_emojiSequences),
+      ("a flag (two regional indicators) measures two cells", prop_flags),
+      ("combining marks add no width", prop_combining),
+      ("East Asian wide characters measure two cells", prop_cjk),
+      ("a Hangul syllable measures two cells, however encoded", prop_hangul),
+      ("a single character measures charWidth", prop_singleChar),
+      ("grapheme clusters reassemble to the input", prop_clustersConcat),
+      ("textWidth is the sum of the cluster widths", prop_widthIsSum),
+      ("expandTabs leaves tab-free text unchanged", prop_noTabIdentity),
+      ("expandTabs preserves display width", prop_tabWidthConsistent)
+    ]
 
 -- (c) (R) TM star warning check-mark left-right-arrow play-triangle heart info.
 -- All are Extended_Pictographic and all are one cell wide in a terminal.
@@ -40,13 +46,13 @@ narrowSymbols = "\169\174\8482\9733\9888\10004\8596\9654\10084\8505"
 -- Each of these is a single cluster that terminals draw in two cells.
 emojiSequences :: [Text]
 emojiSequences =
-  [ "\128512"                              -- grinning face
-  , "\10084\65039"                         -- heart + emoji variation selector
-  , "\128104\8205\128105\8205\128103"      -- family: ZWJ sequence
-  , "\128104\8205\128187"                  -- man technologist: ZWJ sequence
-  , "\128077\127997"                       -- thumbs up + skin-tone modifier
-  , "1\65039\8419"                         -- keycap 1
-  , "\127470\127475"                       -- flag: two regional indicators
+  [ "\128512", -- grinning face
+    "\10084\65039", -- heart + emoji variation selector
+    "\128104\8205\128105\8205\128103", -- family: ZWJ sequence
+    "\128104\8205\128187", -- man technologist: ZWJ sequence
+    "\128077\127997", -- thumbs up + skin-tone modifier
+    "1\65039\8419", -- keycap 1
+    "\127470\127475" -- flag: two regional indicators
   ]
 
 prop_narrowSymbols :: Property
@@ -62,13 +68,13 @@ prop_emojiSequences = property $ do
 
 prop_flags :: Property
 prop_flags = property $ do
-  n  <- forAll (Gen.int (Range.linear 1 4))
+  n <- forAll (Gen.int (Range.linear 1 4))
   ris <- forAll (Gen.list (Range.singleton (2 * n)) (Gen.enum '\127462' '\127487'))
   textWidth (T.pack ris) === 2 * n
 
 prop_combining :: Property
 prop_combining = property $ do
-  base  <- forAll (Gen.element ("abcxyz" :: String))
+  base <- forAll (Gen.element ("abcxyz" :: String))
   marks <- forAll (Gen.list (Range.linear 0 4) (Gen.enum '\x0300' '\x036F'))
   textWidth (T.pack (base : marks)) === 1
 
@@ -114,26 +120,29 @@ prop_tabWidthConsistent = property $ do
 
 -- | Every kind of code point the segmenter treats specially.
 genMixedChar :: Gen Char
-genMixedChar = Gen.frequency
-  [ (6, Gen.enum ' ' '~')
-  , (1, Gen.element ("\t\r\n" :: String))
-  , (1, Gen.element ("\233\169\8482" :: String)) -- Latin-1 and symbols
-  , (2, Gen.enum '\x0300' '\x036F')            -- combining marks
-  , (1, Gen.element ("\8205\65039" :: String)) -- ZWJ, emoji variation selector
-  , (2, Gen.enum '\127462' '\127487')          -- regional indicators
-  , (2, Gen.enum '\128512' '\128591')          -- emoticons
-  , (2, Gen.enum '\x4E00' '\x4E30')            -- CJK
-  , (1, Gen.enum '\4352' '\4607')              -- Hangul jamo
-  ]
+genMixedChar =
+  Gen.frequency
+    [ (6, Gen.enum ' ' '~'),
+      (1, Gen.element ("\t\r\n" :: String)),
+      (1, Gen.element ("\233\169\8482" :: String)), -- Latin-1 and symbols
+      (2, Gen.enum '\x0300' '\x036F'), -- combining marks
+      (1, Gen.element ("\8205\65039" :: String)), -- ZWJ, emoji variation selector
+      (2, Gen.enum '\127462' '\127487'), -- regional indicators
+      (2, Gen.enum '\128512' '\128591'), -- emoticons
+      (2, Gen.enum '\x4E00' '\x4E30'), -- CJK
+      (1, Gen.enum '\4352' '\4607') -- Hangul jamo
+    ]
 
 genMixed :: Gen Text
 genMixed = Gen.text (Range.linear 0 30) genMixedChar
 
 genWidthText :: Gen Text
-genWidthText = Gen.text (Range.linear 0 30) $ Gen.frequency
-  [ (6, Gen.enum ' ' '~')
-  , (2, Gen.constant '\t')
-  , (2, Gen.enum '\x0300' '\x036F')
-  , (2, Gen.enum '\x4E00' '\x4E30')
-  , (2, Gen.enum '\128512' '\128528')
-  ]
+genWidthText =
+  Gen.text (Range.linear 0 30) $
+    Gen.frequency
+      [ (6, Gen.enum ' ' '~'),
+        (2, Gen.constant '\t'),
+        (2, Gen.enum '\x0300' '\x036F'),
+        (2, Gen.enum '\x4E00' '\x4E30'),
+        (2, Gen.enum '\128512' '\128528')
+      ]

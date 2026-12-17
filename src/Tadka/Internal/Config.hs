@@ -1,56 +1,58 @@
-
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Config
   ( -- * Target and modes
-    Target (..)
-  , ColorMode (..)
-  , UnicodeMode (..)
-  , HyperlinkMode (..)
-  , CauseDetail (..)
-  , Highlighter (..)
+    Target (..),
+    ColorMode (..),
+    UnicodeMode (..),
+    HyperlinkMode (..),
+    CauseDetail (..),
+    Highlighter (..),
+
     -- * Config (opaque)
-  , Config
-  , defaultConfig
-  , defaultPalette
+    Config,
+    defaultConfig,
+    defaultPalette,
+
     -- * Setters
-  , withColorMode
-  , withUnicodeMode
-  , withHyperlinkMode
-  , withRelatedDepthLimit
-  , withRelatedNodeLimit
-  , withTabWidth
-  , TabWidth
-  , mkTabWidth
-  , clampTabWidth
-  , unTabWidth
-  , defaultTabWidth
-  , withContextLines
-  , withLabelPalette
-  , withTarget
-  , withCauseDetail
-  , withHighlighter
-  , withoutHighlighter
+    withColorMode,
+    withUnicodeMode,
+    withHyperlinkMode,
+    withRelatedDepthLimit,
+    withRelatedNodeLimit,
+    withTabWidth,
+    TabWidth,
+    mkTabWidth,
+    clampTabWidth,
+    unTabWidth,
+    defaultTabWidth,
+    withContextLines,
+    withLabelPalette,
+    withTarget,
+    withCauseDetail,
+    withHighlighter,
+    withoutHighlighter,
+
     -- * Internal field accessors (for selectRenderer only; not re-exported by "Tadka")
-  , configColorMode
-  , configUnicodeMode
-  , configHyperlinkMode
-  , configRelatedDepth
-  , configRelatedNodeLimit
-  , configTabWidth
-  , configContextLines
-  , configPalette
-  , configTarget
-  , configCauseDetail
-  , configHighlighter
-  ) where
+    configColorMode,
+    configUnicodeMode,
+    configHyperlinkMode,
+    configRelatedDepth,
+    configRelatedNodeLimit,
+    configTabWidth,
+    configContextLines,
+    configPalette,
+    configTarget,
+    configCauseDetail,
+    configHighlighter,
+  )
+where
 
-import           Data.List.NonEmpty            (NonEmpty (..))
-import           Data.Text                     (Text)
-import           Numeric.Natural               (Natural)
-import           Prettyprinter.Render.Terminal (AnsiStyle, Color (..), color)
-
-import           Tadka.Internal.Related        (defaultRelatedDepth, defaultRelatedNodeLimit)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
+import Numeric.Natural (Natural)
+import Prettyprinter.Render.Terminal (AnsiStyle, Color (..), color)
+import Tadka.Internal.Related (defaultRelatedDepth, defaultRelatedNodeLimit)
 
 -- | The three render targets @tadka@ ships. Closed by design: a fourth,
 -- custom target is permanently out of scope.
@@ -98,33 +100,40 @@ data CauseDetail = CauseSummary | CauseFull
 --
 -- Highlighting is ignored under 'ColorNever'.
 data Highlighter = Highlighter
-  { highlighterName :: Text
-    -- ^ identifies the highlighter; the only thing 'Eq' and 'Show' compare\/show.
-  , runHighlighter  :: Text -> [Text] -> Maybe [Text]
-    -- ^ source name -> plain lines -> highlighted lines.
+  { -- | identifies the highlighter; the only thing 'Eq' and 'Show' compare\/show.
+    highlighterName :: Text,
+    -- | source name -> plain lines -> highlighted lines.
+    runHighlighter :: Text -> [Text] -> Maybe [Text]
   }
 
 instance Eq Highlighter where
   a == b = highlighterName a == highlighterName b
 
 instance Show Highlighter where
-  showsPrec d h = showParen (d > 10) $
-    showString "Highlighter " . shows (highlighterName h)
+  showsPrec d h =
+    showParen (d > 10) $
+      showString "Highlighter " . shows (highlighterName h)
 
 -- | Opaque rendering configuration. Build from 'defaultConfig' with the
 -- @with*@ setters.
 data Config = Config
-  { configColorMode     :: ColorMode
-  , configUnicodeMode   :: UnicodeMode
-  , configHyperlinkMode :: HyperlinkMode
-  , configRelatedDepth  :: Natural
-  , configRelatedNodeLimit :: Natural   -- ^ cap on the diagnostics one @related@ walk visits (>= 1)
-  , configPalette       :: NonEmpty AnsiStyle
-  , configTabWidth      :: TabWidth       -- ^ tab stop width for source rendering (>= 1)
-  , configContextLines  :: Maybe Natural  -- ^ 'Nothing' = contiguous range; 'Just' n = n context lines + elision
-  , configTarget        :: Maybe Target   -- ^ 'Nothing' = auto; 'Just' = explicit override.
-  , configCauseDetail   :: CauseDetail    -- ^ summary line vs. full nested report per cause.
-  , configHighlighter   :: Maybe Highlighter  -- ^ 'Nothing' = plain snippets (the default).
+  { configColorMode :: ColorMode,
+    configUnicodeMode :: UnicodeMode,
+    configHyperlinkMode :: HyperlinkMode,
+    configRelatedDepth :: Natural,
+    -- | cap on the diagnostics one @related@ walk visits (>= 1)
+    configRelatedNodeLimit :: Natural,
+    configPalette :: NonEmpty AnsiStyle,
+    -- | tab stop width for source rendering (>= 1)
+    configTabWidth :: TabWidth,
+    -- | 'Nothing' = contiguous range; 'Just' n = n context lines + elision
+    configContextLines :: Maybe Natural,
+    -- | 'Nothing' = auto; 'Just' = explicit override.
+    configTarget :: Maybe Target,
+    -- | summary line vs. full nested report per cause.
+    configCauseDetail :: CauseDetail,
+    -- | 'Nothing' = plain snippets (the default).
+    configHighlighter :: Maybe Highlighter
   }
   deriving (Eq, Show)
 
@@ -144,39 +153,40 @@ defaultPalette =
 -- escape as a link. Defaulting off keeps existing callers' output
 -- byte-for-byte unchanged until they opt in with 'withHyperlinkMode'.
 defaultConfig :: Config
-defaultConfig = Config
-  { configColorMode     = ColorAuto
-  , configUnicodeMode   = UnicodeAuto
-  , configHyperlinkMode = HyperlinkNever
-  , configRelatedDepth  = defaultRelatedDepth
-  , configRelatedNodeLimit = defaultRelatedNodeLimit
-  , configPalette       = defaultPalette
-  , configTabWidth      = defaultTabWidth
-  , configContextLines  = Nothing
-  , configTarget        = Nothing
-  , configCauseDetail   = CauseSummary
-  , configHighlighter   = Nothing
-  }
+defaultConfig =
+  Config
+    { configColorMode = ColorAuto,
+      configUnicodeMode = UnicodeAuto,
+      configHyperlinkMode = HyperlinkNever,
+      configRelatedDepth = defaultRelatedDepth,
+      configRelatedNodeLimit = defaultRelatedNodeLimit,
+      configPalette = defaultPalette,
+      configTabWidth = defaultTabWidth,
+      configContextLines = Nothing,
+      configTarget = Nothing,
+      configCauseDetail = CauseSummary,
+      configHighlighter = Nothing
+    }
 
 -- | Choose when to use colour: always, never, or follow the destination
 -- ('ColorAuto', resolved when reporting to a handle).
 withColorMode :: ColorMode -> Config -> Config
-withColorMode m c = c { configColorMode = m }
+withColorMode m c = c {configColorMode = m}
 
 -- | Choose between Unicode box-drawing glyphs and plain ASCII ones, or follow the
 -- destination.
 withUnicodeMode :: UnicodeMode -> Config -> Config
-withUnicodeMode m c = c { configUnicodeMode = m }
+withUnicodeMode m c = c {configUnicodeMode = m}
 
 -- | Choose whether a diagnostic's URL becomes a clickable terminal link. Only
 -- @http@ and @https@ URLs ever do; others are printed as text.
 withHyperlinkMode :: HyperlinkMode -> Config -> Config
-withHyperlinkMode m c = c { configHyperlinkMode = m }
+withHyperlinkMode m c = c {configHyperlinkMode = m}
 
 -- | Limit how deep the report follows @related@ diagnostics (default 8). Deeper
 -- ones are summarised as truncated. See also 'withRelatedNodeLimit'.
 withRelatedDepthLimit :: Natural -> Config -> Config
-withRelatedDepthLimit n c = c { configRelatedDepth = n }
+withRelatedDepthLimit n c = c {configRelatedDepth = n}
 
 -- | Cap the total number of related diagnostics one report visits (default
 -- 500; 0 is treated as 1). The depth limit alone does not bound a report: a
@@ -184,19 +194,19 @@ withRelatedDepthLimit n c = c { configRelatedDepth = n }
 -- exponentially with depth. When the cap is reached, the report says that
 -- further related diagnostics were omitted.
 withRelatedNodeLimit :: Natural -> Config -> Config
-withRelatedNodeLimit n c = c { configRelatedNodeLimit = n }
+withRelatedNodeLimit n c = c {configRelatedNodeLimit = n}
 
 -- | Tab stop width used when rendering source lines (tabs expand to the next
 -- multiple of this width). A 'TabWidth' is always in range, so there is no
 -- invalid setting to store: build one with 'mkTabWidth'.
 withTabWidth :: TabWidth -> Config -> Config
-withTabWidth n c = c { configTabWidth = n }
+withTabWidth n c = c {configTabWidth = n}
 
 -- | How many lines of context to show above and below each label. A count
 -- cannot be negative. Without this setting the report shows one contiguous range
 -- from the first label to the last.
 withContextLines :: Natural -> Config -> Config
-withContextLines n c = c { configContextLines = Just n }
+withContextLines n c = c {configContextLines = Just n}
 
 -- | A tab stop width from 1 to 16 columns. The constructor is not exported, so
 -- a stored 'Config' can never hold a width the renderers would have to repair.
@@ -207,7 +217,7 @@ newtype TabWidth = TabWidth Int
 mkTabWidth :: Int -> Maybe TabWidth
 mkTabWidth n
   | n >= 1 && n <= 16 = Just (TabWidth n)
-  | otherwise         = Nothing
+  | otherwise = Nothing
 
 -- | A tab width from any 'Int', moved into range: below 1 becomes 1, above 16
 -- becomes 16. Use it for a value you cannot validate yourself (a setting read
@@ -225,23 +235,23 @@ defaultTabWidth = TabWidth 4
 
 -- | Set the styles that successive labels cycle through when colour is on.
 withLabelPalette :: NonEmpty AnsiStyle -> Config -> Config
-withLabelPalette p c = c { configPalette = p }
+withLabelPalette p c = c {configPalette = p}
 
 -- | Explicitly force a render target, overriding auto-detection.
 withTarget :: Target -> Config -> Config
-withTarget t c = c { configTarget = Just t }
+withTarget t c = c {configTarget = Just t}
 
 -- | Choose how a diagnostic's cause chain is rendered: a summary line
 -- ('CauseSummary', the default) or a full nested report per cause
 -- ('CauseFull').
 withCauseDetail :: CauseDetail -> Config -> Config
-withCauseDetail d c = c { configCauseDetail = d }
+withCauseDetail d c = c {configCauseDetail = d}
 
 -- | Syntax-highlight source snippets with the given 'Highlighter'. Off by
 -- default.
 withHighlighter :: Highlighter -> Config -> Config
-withHighlighter h c = c { configHighlighter = Just h }
+withHighlighter h c = c {configHighlighter = Just h}
 
 -- | Turn syntax highlighting off (the default).
 withoutHighlighter :: Config -> Config
-withoutHighlighter c = c { configHighlighter = Nothing }
+withoutHighlighter c = c {configHighlighter = Nothing}

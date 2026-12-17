@@ -5,35 +5,44 @@
 -- handle whose encoding cannot represent it.
 module Bridge (group) where
 
-import           Control.Exception      (IOException, evaluate, try)
-import           Control.Monad.IO.Class (liftIO)
-import           Data.Char              (isAscii)
-import qualified Data.Text              as T
-import           System.Directory       (getTemporaryDirectory, removeFile)
-import           System.IO              (Handle, IOMode (ReadMode), hClose, hGetContents,
-                                         hSetEncoding, latin1, openTempFile, utf8, withFile)
-
-import           Hedgehog
-
-import           GenDiag                (GD (..))
-import           RenderUtil
-import           Tadka
+import Control.Exception (IOException, evaluate, try)
+import Control.Monad.IO.Class (liftIO)
+import Data.Char (isAscii)
+import Data.Text qualified as T
+import GenDiag (GD (..))
+import Hedgehog
+import RenderUtil
+import System.Directory (getTemporaryDirectory, removeFile)
+import System.IO
+  ( Handle,
+    IOMode (ReadMode),
+    hClose,
+    hGetContents,
+    hSetEncoding,
+    latin1,
+    openTempFile,
+    utf8,
+    withFile,
+  )
+import Tadka
 
 group :: Group
-group = Group "Ad hoc diagnostics and the exception bridge"
-  [ ("an ad hoc diagnostic has plain defaults",              once prop_defaults)
-  , ("withCode, withSeverity, withHelp and withUrl take effect", once prop_setters)
-  , ("the setters show up in rendered output",               once prop_settersRendered)
-  , ("fromError uses displayException",                      once prop_fromError)
-  , ("intoDiagnostic uses show, so a String is quoted",      once prop_intoDiagnostic)
-  , ("wrapErr records the cause",                            once prop_wrapErr)
-  , ("throwDiagnostic and catchDiagnostic round-trip",       once prop_roundTrip)
-  , ("catchDiagnostic leaves other exceptions alone",        once prop_otherExceptions)
-  , ("Show of a DiagnosticException is the narratable text", once prop_showException)
-  , ("a report to a Latin-1 handle degrades instead of failing", once prop_latin1)
-  , ("a Latin-1 handle keeps the characters it can write",   once prop_latin1Keeps)
-  , ("a report to a UTF-8 handle keeps its Unicode",         once prop_utf8)
-  ]
+group =
+  Group
+    "Ad hoc diagnostics and the exception bridge"
+    [ ("an ad hoc diagnostic has plain defaults", once prop_defaults),
+      ("withCode, withSeverity, withHelp and withUrl take effect", once prop_setters),
+      ("the setters show up in rendered output", once prop_settersRendered),
+      ("fromError uses displayException", once prop_fromError),
+      ("intoDiagnostic uses show, so a String is quoted", once prop_intoDiagnostic),
+      ("wrapErr records the cause", once prop_wrapErr),
+      ("throwDiagnostic and catchDiagnostic round-trip", once prop_roundTrip),
+      ("catchDiagnostic leaves other exceptions alone", once prop_otherExceptions),
+      ("Show of a DiagnosticException is the narratable text", once prop_showException),
+      ("a report to a Latin-1 handle degrades instead of failing", once prop_latin1),
+      ("a Latin-1 handle keeps the characters it can write", once prop_latin1Keeps),
+      ("a report to a UTF-8 handle keeps its Unicode", once prop_utf8)
+    ]
 
 once :: PropertyT IO () -> Property
 once = withTests 1 . property
@@ -55,11 +64,12 @@ prop_defaults = do
 
 prop_setters :: PropertyT IO ()
 prop_setters = do
-  let d = withHelp "try again"
-        . withUrl docsUrl
-        . withSeverity SevWarning
-        . withCode codeE1
-        $ adHoc "boom"
+  let d =
+        withHelp "try again"
+          . withUrl docsUrl
+          . withSeverity SevWarning
+          . withCode codeE1
+          $ adHoc "boom"
   code d === Just codeE1
   severity d === SevWarning
   fmap unUrl (url d) === Just "https://example.com/errors/E1"
@@ -89,7 +99,7 @@ prop_intoDiagnostic = do
 prop_wrapErr :: PropertyT IO ()
 prop_wrapErr = do
   let inner = adHoc "inner problem"
-      out   = renderN plainConfig (wrapErr "outer problem" inner)
+      out = renderN plainConfig (wrapErr "outer problem" inner)
   assert ("outer problem" `T.isInfixOf` out)
   assert ("Caused by" `T.isInfixOf` out)
   assert ("inner problem" `T.isInfixOf` out)
@@ -105,7 +115,7 @@ prop_otherExceptions = do
   r <- liftIO (try (catchDiagnostic (ioError (userError "not a diagnostic")) (\_ -> pure ())))
   case r of
     Left (_ :: IOException) -> success
-    Right ()                -> failure
+    Right () -> failure
 
 prop_showException :: PropertyT IO ()
 prop_showException = do
@@ -147,8 +157,12 @@ prop_latin1 = do
 -- it cannot write is replaced.
 prop_latin1Keeps :: PropertyT IO ()
 prop_latin1Keeps = do
-  s <- liftIO (writeReportOf (GD "café 日" Nothing NoContext Nothing Nothing [] Nothing Nothing)
-                             (\h -> hSetEncoding h latin1))
+  s <-
+    liftIO
+      ( writeReportOf
+          (GD "café 日" Nothing NoContext Nothing Nothing [] Nothing Nothing)
+          (\h -> hSetEncoding h latin1)
+      )
   assert ("caf\233 ?" `T.isInfixOf` T.pack s)
 
 prop_utf8 :: PropertyT IO ()

@@ -28,29 +28,32 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Sanitize
-  ( isHostile
-  , neutraliseSourceChar
-  , neutraliseSourceText
-  , neutraliseLeafChar
-  , escapeInline
-  ) where
+  ( isHostile,
+    neutraliseSourceChar,
+    neutraliseSourceText,
+    neutraliseLeafChar,
+    escapeInline,
+  )
+where
 
-import           Data.Char (isControl)
-import           Data.Text (Text)
-import qualified Data.Text as T
-import           Numeric   (showHex)
+import Data.Char (isControl)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Numeric (showHex)
 
 -- | Whether a character must never be written to a terminal as it is.
 isHostile :: Char -> Bool
 isHostile c =
-     isControl c
-  || c == '\x061C'
-  || c == '\x200E' || c == '\x200F'
-  || (c >= '\x202A' && c <= '\x202E')
-  || (c >= '\x2066' && c <= '\x2069')
-  || c == '\x2028' || c == '\x2029'
-  || c == '\x200B'
-  || (c >= '\x2060' && c <= '\x2064')
+  isControl c
+    || c == '\x061C'
+    || c == '\x200E'
+    || c == '\x200F'
+    || (c >= '\x202A' && c <= '\x202E')
+    || (c >= '\x2066' && c <= '\x2069')
+    || c == '\x2028'
+    || c == '\x2029'
+    || c == '\x200B'
+    || (c >= '\x2060' && c <= '\x2064')
 
 -- | Make one character of /source text/ safe to print. One for one: a hostile
 -- character becomes U+FFFD and nothing else changes length, so character
@@ -58,9 +61,9 @@ isHostile c =
 -- expanded later, by tab stop.
 neutraliseSourceChar :: Char -> Char
 neutraliseSourceChar c
-  | c == '\t'   = c
+  | c == '\t' = c
   | isHostile c = '\xFFFD'
-  | otherwise   = c
+  | otherwise = c
 
 -- | 'neutraliseSourceChar' over a whole line.
 neutraliseSourceText :: Text -> Text
@@ -72,7 +75,7 @@ neutraliseSourceText = T.map neutraliseSourceChar
 neutraliseLeafChar :: Char -> Char
 neutraliseLeafChar c
   | c == '\n' || isHostile c = ' '
-  | otherwise                = c
+  | otherwise = c
 
 -- | Make single-line metadata (a file name) safe to print, visibly: every
 -- hostile character, and tab, becomes @\<U+XXXX\>@. Not width preserving, and

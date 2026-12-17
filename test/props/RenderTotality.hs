@@ -7,41 +7,41 @@
 -- clear in-report reason rather than a silently shorter report).
 module RenderTotality (group) where
 
-import           Control.Exception          (SomeException, evaluate, try)
-import           Control.Monad.IO.Class     (liftIO)
-import qualified Data.Aeson                 as A
-import           Data.Text                  (Text)
-import qualified Data.Text                  as T
-import qualified Data.Text.Lazy             as TL
-import qualified Data.Text.Lazy.Encoding    as TLE
-import           Prettyprinter              (pretty)
-
-import           Hedgehog
-import qualified Hedgehog.Gen               as Gen
-import qualified Hedgehog.Range             as Range
-
-import           GenDiag                    (GD (..), genGD)
-import           Tadka
-import           Tadka.Internal             (buildContext)
+import Control.Exception (SomeException, evaluate, try)
+import Control.Monad.IO.Class (liftIO)
+import Data.Aeson qualified as A
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Lazy qualified as TL
+import Data.Text.Lazy.Encoding qualified as TLE
+import GenDiag (GD (..), genGD)
+import Hedgehog
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Prettyprinter (pretty)
+import Tadka
+import Tadka.Internal (buildContext)
 
 group :: Group
-group = Group "consolidation & release audit"
-  [ ("render is total for every target (Hedgehog)", prop_totalAllTargets)
-  , ("cycle marker renders at most once",           prop_cycleMarker)
-  , ("staled span renders a clear reason",          prop_staleReason)
-  , ("staled label is explicit in JSON",            prop_staleJson)
-  ]
+group =
+  Group
+    "consolidation & release audit"
+    [ ("render is total for every target (Hedgehog)", prop_totalAllTargets),
+      ("cycle marker renders at most once", prop_cycleMarker),
+      ("staled span renders a clear reason", prop_staleReason),
+      ("staled label is explicit in JSON", prop_staleJson)
+    ]
 
-rightOrErr :: Show a => Either a b -> b
+rightOrErr :: (Show a) => Either a b -> b
 rightOrErr = either (error . show) id
 
 -- Render any diagnostic through the chosen target, collapsed to Text.
 renderTarget :: Target -> SomeDiagnostic -> Text
 renderTarget tgt (SomeDiagnostic e) =
   case selectRenderer . pureConfig $ cfg of
-    SomeRenderer r@(Graphical _)  -> renderText r e
+    SomeRenderer r@(Graphical _) -> renderText r e
     SomeRenderer r@(Narratable _) -> render r e
-    SomeRenderer r@(Json _)       -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
+    SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
   where
     cfg = withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget tgt defaultConfig))
 
@@ -50,13 +50,16 @@ renderTarget tgt (SomeDiagnostic e) =
 prop_totalAllTargets :: Property
 prop_totalAllTargets = property $ do
   fuel <- forAll (Gen.int (Range.linear 0 3))
-  tgt  <- forAll (Gen.element [TGraphical, TNarratable, TJson])
-  d    <- forAllWith (const "<generated diagnostic>") (genGD fuel)
-  res  <- liftIO (try (evaluate (T.length (renderTarget tgt (SomeDiagnostic d))))
-                    :: IO (Either SomeException Int))
+  tgt <- forAll (Gen.element [TGraphical, TNarratable, TJson])
+  d <- forAllWith (const "<generated diagnostic>") (genGD fuel)
+  res <-
+    liftIO
+      ( try (evaluate (T.length (renderTarget tgt (SomeDiagnostic d)))) ::
+          IO (Either SomeException Int)
+      )
   case res of
     Right _ -> success
-    Left e  -> annotate (show e) >> failure
+    Left e -> annotate (show e) >> failure
 
 -- A node that relates to itself (same diagnosticId): the repeat is cycle-omitted,
 -- so a marker in its message renders at most once, on every target.
@@ -67,27 +70,47 @@ marker = "ZZMARKERZZ"
 -- once, except JSON, which carries a message twice (@message@ and @rawMessage@).
 copies :: Target -> Int
 copies TJson = 2
-copies _     = 1
+copies _ = 1
 
 cyclic :: GD
 cyclic =
-  let d = GD ("dup problem " <> marker) Nothing NoContext Nothing Nothing
-             [SomeDiagnostic d] (Just (mkDiagnosticId "dup")) Nothing
-  in d
+  let d =
+        GD
+          ("dup problem " <> marker)
+          Nothing
+          NoContext
+          Nothing
+          Nothing
+          [SomeDiagnostic d]
+          (Just (mkDiagnosticId "dup"))
+          Nothing
+   in d
 
 prop_cycleMarker :: Property
-prop_cycleMarker = withTests 1 . property $
-  mapM_ (\tgt -> assert (T.count marker (renderTarget tgt (SomeDiagnostic cyclic)) <= copies tgt))
-        [TGraphical, TNarratable, TJson]
+prop_cycleMarker =
+  withTests 1 . property $
+    mapM_
+      (\tgt -> assert (T.count marker (renderTarget tgt (SomeDiagnostic cyclic)) <= copies tgt))
+      [TGraphical, TNarratable, TJson]
 
 -- Success Criterion: a genuinely staled span (out of bounds) renders a clear
 -- in-report reason, not a silently shorter report.
 staleDiag :: GD
-staleDiag = GD "undefined variable" (Just (rightOrErr (mkDiagnosticCode "tadka::E0001")))
-               ctx Nothing Nothing [] Nothing Nothing
+staleDiag =
+  GD
+    "undefined variable"
+    (Just (rightOrErr (mkDiagnosticCode "tadka::E0001")))
+    ctx
+    Nothing
+    Nothing
+    []
+    Nothing
+    Nothing
   where
-    ctx = buildContext (rightOrErr (mkNamedSource "f.hs" "abc"))
-            [ (rightOrErr (mkSpan 100 3), Just (pretty ("not in scope" :: Text))) ]
+    ctx =
+      buildContext
+        (rightOrErr (mkNamedSource "f.hs" "abc"))
+        [(rightOrErr (mkSpan 100 3), Just (pretty ("not in scope" :: Text)))]
 
 prop_staleReason :: Property
 prop_staleReason = withTests 1 . property $ do

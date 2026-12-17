@@ -1,9 +1,12 @@
 # Convenience targets. Each test suite is independently runnable.
 
-HS_SOURCES := $(shell git ls-files '*.hs')
+# Excluded from formatting: the generated width table (`check-width-table` guards
+# it) and the documentation examples (including test/hello), which README and the tutorial quote
+# verbatim and the `docs` suite compares character for character.
+HS_SOURCES := $(shell git ls-files '*.hs' | grep -v -e '^src/Tadka/Internal/Width/Table.hs$$' -e '^test/docs/Examples/' -e '^test/hello/')
 
 
-.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock check-width-table check-json-schema check-haddock-coverage check-tree check-test-modules lower-bounds bench
+.PHONY: build test test-golden test-props test-interop test-docs check-generated check-compile-fail clean gen-width-table lint haddock check-width-table check-json-schema check-haddock-coverage check-tree check-test-modules lower-bounds coverage bench
 
 build:
 	cabal build all
@@ -28,6 +31,10 @@ haddock:
 
 check-haddock-coverage:
 	sh tools/check-haddock-coverage.sh
+
+# Library coverage by the golden, props and docs suites (needs hpc, ships with GHC).
+coverage:
+	sh tools/coverage.sh
 
 # No build output, review artefacts, oversized files or process notes tracked.
 check-tree:

@@ -1,5 +1,5 @@
-{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RankNTypes #-}
 
 -- | Graphical report handler: header, gutter/snippet
 -- layout with Unicode-width-correct carets, per-label underline cycling, stale
@@ -18,74 +18,119 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Renderer.Graphical
-  ( GraphicalOptions (..)
-  , graphicalOptions
-  , renderGraphical
+  ( GraphicalOptions (..),
+    graphicalOptions,
+    renderGraphical,
+
     -- * Layout internals (exposed for property tests)
-  , caretLayout
-  , labelStyle
-  , caretGlyph
-  ) where
+    caretLayout,
+    labelStyle,
+    caretGlyph,
+  )
+where
 
-import qualified Data.IntMap.Strict            as IM
-import qualified Data.IntSet                   as IS
-import           Data.List                     (intercalate, intersperse, mapAccumL)
-import           Data.List.NonEmpty            (NonEmpty (..))
-import qualified Data.List.NonEmpty            as NE
-import           Data.Text                     (Text)
-import qualified Data.Text                     as T
-import           Numeric.Natural               (Natural)
-import           Prettyprinter                 (Doc, LayoutOptions (..),
-                                                PageWidth (Unbounded), annotate,
-                                                hardline, layoutPretty, pretty)
-import           Prettyprinter.Render.Terminal (AnsiStyle)
-import           Prettyprinter.Render.Util.SimpleDocTree (SimpleDocTree (..), treeForm)
-
-import           Tadka.Internal.Ann            (Ann (..))
-import           Tadka.Internal.Config         (CauseDetail (..), ColorMode (..),
-                                                Highlighter, HyperlinkMode (..),
-                                                UnicodeMode (..), unTabWidth, configCauseDetail,
-                                                configColorMode, configContextLines,
-                                                configHighlighter, configHyperlinkMode,
-                                                configPalette, configRelatedDepth,
-                                                configRelatedNodeLimit,
-                                                configTabWidth, configUnicodeMode)
-import           Tadka.Internal.Context        (Context, LabelKind (..),
-                                                LabelState (..), Labeled (..),
-                                                SourceGroup (..), contextSourceGroups)
-import           Tadka.Internal.Highlight      (applyHighlighter, highlightLine)
-import           Tadka.Internal.Output         (labelStyle)
-import           Tadka.Internal.Terminal       (ResolvedConfig, resolvedConfig)
-import           Tadka.Internal.Sanitize       (escapeInline, neutraliseLeafChar,
-                                                neutraliseSourceText)
-import           Tadka.Internal.SourceCode     (SourceCode (..))
-import           Tadka.Internal.Renderer.LinePlan (PlanEntry (..), planLines)
-import           Tadka.Internal.Renderer.Layout   (CellKind (..), assignLanes,
-                                                   cellAt, laneCount)
-import           Tadka.Internal.Diagnostic     (Diagnostic (..), SomeDiagnostic (..))
-import           Tadka.Internal.Related        (RelatedTree (..), TerminationReason (..),
-                                                walkCauses, walkRelatedLimited)
-import           Tadka.Internal.Span           (LineCol (..), ResolvedSpan, resolvedEnd,
-                                                resolvedStart, spanLength)
-import           Tadka.Internal.Types          (DiagnosticCode,
-                                                Severity (..), SeverityLabels (..),
-                                                Url, isWebUrl, severityLabels,
-                                                unDiagnosticCode, unLength, unUrl)
-import           Tadka.Internal.Width          (displayColumnAt, expandTabs)
+import Data.IntMap.Strict qualified as IM
+import Data.IntSet qualified as IS
+import Data.List (intercalate, intersperse, mapAccumL)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NE
+import Data.Text (Text)
+import Data.Text qualified as T
+import Numeric.Natural (Natural)
+import Prettyprinter
+  ( Doc,
+    LayoutOptions (..),
+    PageWidth (Unbounded),
+    annotate,
+    hardline,
+    layoutPretty,
+    pretty,
+  )
+import Prettyprinter.Render.Terminal (AnsiStyle)
+import Prettyprinter.Render.Util.SimpleDocTree (SimpleDocTree (..), treeForm)
+import Tadka.Internal.Ann (Ann (..))
+import Tadka.Internal.Config
+  ( CauseDetail (..),
+    ColorMode (..),
+    Highlighter,
+    HyperlinkMode (..),
+    UnicodeMode (..),
+    configCauseDetail,
+    configColorMode,
+    configContextLines,
+    configHighlighter,
+    configHyperlinkMode,
+    configPalette,
+    configRelatedDepth,
+    configRelatedNodeLimit,
+    configTabWidth,
+    configUnicodeMode,
+    unTabWidth,
+  )
+import Tadka.Internal.Context
+  ( Context,
+    LabelKind (..),
+    LabelState (..),
+    Labeled (..),
+    SourceGroup (..),
+    contextSourceGroups,
+  )
+import Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
+import Tadka.Internal.Highlight (applyHighlighter, highlightLine)
+import Tadka.Internal.Output (labelStyle)
+import Tadka.Internal.Related
+  ( RelatedTree (..),
+    TerminationReason (..),
+    walkCauses,
+    walkRelatedLimited,
+  )
+import Tadka.Internal.Renderer.Layout
+  ( CellKind (..),
+    assignLanes,
+    cellAt,
+    laneCount,
+  )
+import Tadka.Internal.Renderer.LinePlan (PlanEntry (..), planLines)
+import Tadka.Internal.Sanitize
+  ( escapeInline,
+    neutraliseLeafChar,
+    neutraliseSourceText,
+  )
+import Tadka.Internal.SourceCode (SourceCode (..))
+import Tadka.Internal.Span
+  ( LineCol (..),
+    ResolvedSpan,
+    resolvedEnd,
+    resolvedStart,
+    spanLength,
+  )
+import Tadka.Internal.Terminal (ResolvedConfig, resolvedConfig)
+import Tadka.Internal.Types
+  ( DiagnosticCode,
+    Severity (..),
+    SeverityLabels (..),
+    Url,
+    isWebUrl,
+    severityLabels,
+    unDiagnosticCode,
+    unLength,
+    unUrl,
+  )
+import Tadka.Internal.Width (displayColumnAt, expandTabs)
 
 -- | Resolved settings the graphical handler renders from (populated only by
 -- @selectRenderer@).
 data GraphicalOptions = GraphicalOptions
-  { goColorMode     :: ColorMode
-  , goUnicodeMode   :: UnicodeMode
-  , goHyperlinkMode :: HyperlinkMode
-  , goPalette       :: NonEmpty AnsiStyle
-  , goRelatedDepth  :: Natural
-  , goRelatedNodeLimit :: Natural
-  , goTabWidth      :: Int
-  , goContextLines  :: Maybe Int
-  , goCauseDetail   :: CauseDetail
-  , goHighlighter   :: Maybe Highlighter
+  { goColorMode :: ColorMode,
+    goUnicodeMode :: UnicodeMode,
+    goHyperlinkMode :: HyperlinkMode,
+    goPalette :: NonEmpty AnsiStyle,
+    goRelatedDepth :: Natural,
+    goRelatedNodeLimit :: Natural,
+    goTabWidth :: Int,
+    goContextLines :: Maybe Int,
+    goCauseDetail :: CauseDetail,
+    goHighlighter :: Maybe Highlighter
   }
   deriving (Eq, Show)
 
@@ -94,19 +139,21 @@ data GraphicalOptions = GraphicalOptions
 -- one place a 'GraphicalOptions' is built, so a new option is added here and
 -- nowhere else.
 graphicalOptions :: ResolvedConfig -> GraphicalOptions
-graphicalOptions rc = GraphicalOptions
-  { goColorMode     = configColorMode cfg
-  , goUnicodeMode   = configUnicodeMode cfg
-  , goHyperlinkMode = configHyperlinkMode cfg
-  , goPalette       = configPalette cfg
-  , goRelatedDepth  = configRelatedDepth cfg
-  , goRelatedNodeLimit = configRelatedNodeLimit cfg
-  , goTabWidth      = unTabWidth (configTabWidth cfg)
-  , goContextLines  = clampToInt <$> configContextLines cfg
-  , goCauseDetail   = configCauseDetail cfg
-  , goHighlighter   = configHighlighter cfg
-  }
-  where cfg = resolvedConfig rc
+graphicalOptions rc =
+  GraphicalOptions
+    { goColorMode = configColorMode cfg,
+      goUnicodeMode = configUnicodeMode cfg,
+      goHyperlinkMode = configHyperlinkMode cfg,
+      goPalette = configPalette cfg,
+      goRelatedDepth = configRelatedDepth cfg,
+      goRelatedNodeLimit = configRelatedNodeLimit cfg,
+      goTabWidth = unTabWidth (configTabWidth cfg),
+      goContextLines = clampToInt <$> configContextLines cfg,
+      goCauseDetail = configCauseDetail cfg,
+      goHighlighter = configHighlighter cfg
+    }
+  where
+    cfg = resolvedConfig rc
 
 -- | How many lines of a source are worth showing as context.
 --
@@ -114,31 +161,39 @@ graphicalOptions rc = GraphicalOptions
 -- numbers, and showing it as context (when context lines are on) displays a
 -- blank line that is not there. It is shown only when a label actually points
 -- at it, as for an "unexpected end of input" label at the very end of the text.
-displayableLineCount :: SourceCode s => s -> [Int] -> Int
+displayableLineCount :: (SourceCode s) => s -> [Int] -> Int
 displayableLineCount src anchors
   | total > 1 && lastIsEmpty && all (< total) anchors = total - 1
-  | otherwise                                          = total
+  | otherwise = total
   where
-    total       = scLineCount src
+    total = scLineCount src
     lastIsEmpty = case scLines src (total, total) of
       [(_, t)] -> T.null t
-      _        -> False
+      _ -> False
 
 -- | Box-drawing glyph set, selected by 'UnicodeMode'.
 data Glyphs = Glyphs
-  { gRail   :: Text   -- ^ vertical rail
-  , gCorner :: Text   -- ^ top-left corner of the location line
-  , gDash   :: Text   -- ^ horizontal dash following the corner
-  , gEmDash :: Text   -- ^ em-dash used in prose separators
-  , gVellip :: Text   -- ^ vertical ellipsis marking elided lines
-  , gMLopen  :: Char  -- ^ multi-line span opening corner
-  , gMLthru  :: Char  -- ^ multi-line span continuation
-  , gMLclose :: Char  -- ^ multi-line span closing corner
+  { -- | vertical rail
+    gRail :: Text,
+    -- | top-left corner of the location line
+    gCorner :: Text,
+    -- | horizontal dash following the corner
+    gDash :: Text,
+    -- | em-dash used in prose separators
+    gEmDash :: Text,
+    -- | vertical ellipsis marking elided lines
+    gVellip :: Text,
+    -- | multi-line span opening corner
+    gMLopen :: Char,
+    -- | multi-line span continuation
+    gMLthru :: Char,
+    -- | multi-line span closing corner
+    gMLclose :: Char
   }
 
 glyphsFor :: UnicodeMode -> Glyphs
 glyphsFor UnicodeAscii = Glyphs "|" "+" "-" "-" "..." '/' '|' '\\'
-glyphsFor _            = Glyphs "\x2502" "\x250C" "\x2500" "\x2014" "\x22EE" '\x256D' '\x2502' '\x2570'  -- │ ┌ ─ — ⋮ ╭ │ ╰
+glyphsFor _ = Glyphs "\x2502" "\x250C" "\x2500" "\x2014" "\x22EE" '\x256D' '\x2502' '\x2570' -- │ ┌ ─ — ⋮ ╭ │ ╰
 
 -- | A line of the report: a document whose styled pieces are annotated.
 type Line = Doc Ann
@@ -156,12 +211,12 @@ msgDoc :: Doc Ann -> Line
 msgDoc = fromTree . treeForm . layoutPretty (LayoutOptions Unbounded)
   where
     fromTree :: SimpleDocTree Ann -> Line
-    fromTree STEmpty        = mempty
-    fromTree (STChar c)     = pretty (T.singleton (neutraliseLeafChar c))
-    fromTree (STText _ t)   = pretty (T.map neutraliseLeafChar t)
-    fromTree (STLine n)     = sp (n + 1)   -- a line break is neutralised like any other leaf: it becomes a space
-    fromTree (STAnn a t)    = annotate a (fromTree t)
-    fromTree (STConcat ts)  = foldMap fromTree ts
+    fromTree STEmpty = mempty
+    fromTree (STChar c) = pretty (T.singleton (neutraliseLeafChar c))
+    fromTree (STText _ t) = pretty (T.map neutraliseLeafChar t)
+    fromTree (STLine n) = sp (n + 1) -- a line break is neutralised like any other leaf: it becomes a space
+    fromTree (STAnn a t) = annotate a (fromTree t)
+    fromTree (STConcat ts) = foldMap fromTree ts
 
 -- | A URL as it is shown: a link when hyperlinks are on and the URL is a web
 -- URL, plain text otherwise. Takes a 'Url', never raw 'Text', so only an
@@ -174,13 +229,13 @@ msgDoc = fromTree . treeForm . layoutPretty (LayoutOptions Unbounded)
 linkDoc :: GraphicalOptions -> Url -> Line
 linkDoc opts u
   | goHyperlinkMode opts == HyperlinkAlways && isWebUrl u = annotate (AnnLink u) (pretty (unUrl u))
-  | otherwise                                             = pretty (unUrl u)
+  | otherwise = pretty (unUrl u)
 
 -- | The annotation of a label's marker: primary labels take the severity's
 -- colour, secondary labels the palette entry at their index.
 labelRole :: Severity -> LabelKind -> Int -> Ann
-labelRole sev Primary   _ = AnnSeverity sev
-labelRole _   Secondary i = AnnSecondary i
+labelRole sev Primary _ = AnnSeverity sev
+labelRole _ Secondary i = AnnSecondary i
 
 -- | The underline character for a label of kind @k@, at rank @r@ among labels
 -- sharing that kind (0-based, in the diagnostic's original label order; see
@@ -191,9 +246,9 @@ labelRole _   Secondary i = AnnSecondary i
 -- second or later label of the same kind cycles through @~@ (and, if a third
 -- ever appears, @=@) so it's never confused with its rank-0 sibling.
 caretGlyph :: ColorMode -> LabelKind -> Int -> Char
-caretGlyph ColorNever Primary   r = cyclePick ('^' :| "~=") r
+caretGlyph ColorNever Primary r = cyclePick ('^' :| "~=") r
 caretGlyph ColorNever Secondary r = cyclePick ('-' :| "~=") r
-caretGlyph _          _         _ = '^'
+caretGlyph _ _ _ = '^'
 
 -- | Total cycling by index, shared by 'caretGlyph' and 'labelStyle': drop-then
 -- -pattern-match rather than @(!!)@, so wraparound needs no partial indexing
@@ -202,14 +257,14 @@ cyclePick :: NonEmpty a -> Int -> a
 cyclePick xs i =
   case drop (i `mod` NE.length xs) (NE.toList xs) of
     (x : _) -> x
-    []      -> NE.head xs  -- unreachable: 0 <= i `mod` n < n
+    [] -> NE.head xs -- unreachable: 0 <= i `mod` n < n
 
 -- | 0-based rank of each label among labels sharing its 'LabelKind', in
 -- original document order — "how many earlier labels share this one's kind".
 kindRank :: [LabelKind] -> [Int]
 kindRank = snd . mapAccumL step (0, 0)
   where
-    step (nP, nS) Primary   = ((nP + 1, nS), nP)
+    step (nP, nS) Primary = ((nP + 1, nS), nP)
     step (nP, nS) Secondary = ((nP, nS + 1), nS)
 
 -- | Given a source line, a 1-based start column, and a character length,
@@ -225,31 +280,34 @@ kindRank = snd . mapAccumL step (0, 0)
 caretLayout :: Int -> Text -> Int -> Int -> (Int, Int)
 caretLayout tw srcLine startCol len = (dispStart, caretWidth)
   where
-    dispStart  = displayColumnAt tw srcLine (max 0 (startCol - 1))
-    dispEnd    = displayColumnAt tw srcLine (max 0 (startCol - 1) + max 0 len)
+    dispStart = displayColumnAt tw srcLine (max 0 (startCol - 1))
+    dispEnd = displayColumnAt tw srcLine (max 0 (startCol - 1) + max 0 len)
     caretWidth = max 1 (dispEnd - dispStart)
 
 -- | Render a diagnostic to a graphical report 'Doc'.
-renderGraphical :: Diagnostic e => GraphicalOptions -> e -> Doc Ann
+renderGraphical :: (Diagnostic e) => GraphicalOptions -> e -> Doc Ann
 renderGraphical opts e =
   mconcat (intersperse hardline (renderRoot opts (SomeDiagnostic e)))
 
 -- Whole-report line list for the top-level diagnostic.
 renderRoot :: GraphicalOptions -> SomeDiagnostic -> [Line]
 renderRoot opts sd@(SomeDiagnostic e) =
-     header : snip ++ sep ++ trailer
+  header : snip ++ sep ++ trailer
   where
-    glyphs   = glyphsFor (goUnicodeMode opts)
-    cmode    = goColorMode opts
-    gw       = gutterWidth (context e)
+    glyphs = glyphsFor (goUnicodeMode opts)
+    cmode = goColorMode opts
+    gw = gutterWidth (context e)
     eqIndent = sp (gw + 1)
-    header   = headerLine (severity e) (code e) (msgDoc (message e))
-    snip     = snippetLines glyphs (severity e) cmode (goHighlighter opts) (goTabWidth opts) (goContextLines opts) gw (context e)
-    trailer  = helpSeeLines gw (fmap msgDoc (help e))
-                 (fmap (linkDoc opts) (url e))
-                 ++ causeLinesFor opts (goCauseDetail opts) glyphs eqIndent sd
-                 ++ relatedForest opts glyphs gw eqIndent (walkRelatedOf opts sd)
-    sep      = [sp (gw + 1) <> pretty (gRail glyphs) | not (null snip) && not (null trailer)]
+    header = headerLine (severity e) (code e) (msgDoc (message e))
+    snip = snippetLines glyphs (severity e) cmode (goHighlighter opts) (goTabWidth opts) (goContextLines opts) gw (context e)
+    trailer =
+      helpSeeLines
+        gw
+        (fmap msgDoc (help e))
+        (fmap (linkDoc opts) (url e))
+        ++ causeLinesFor opts (goCauseDetail opts) glyphs eqIndent sd
+        ++ relatedForest opts glyphs gw eqIndent (walkRelatedOf opts sd)
+    sep = [sp (gw + 1) <> pretty (gRail glyphs) | not (null snip) && not (null trailer)]
 
 -- | The "= caused by: ..." lines for a diagnostic's own 'diagnosticCause'
 -- chain, indented to the given column, at the given level of detail.
@@ -269,8 +327,8 @@ renderRoot opts sd@(SomeDiagnostic e) =
 -- on the order of @limit ^ limit@ lines.)
 causeLinesFor :: GraphicalOptions -> CauseDetail -> Glyphs -> Line -> SomeDiagnostic -> [Line]
 causeLinesFor opts detail glyphs indent sd = case detail of
-  CauseFull    -> causeChain indent chain
-  CauseSummary -> [ indent <> "= caused by: " <> summaryOf glyphs c | c <- chain ]
+  CauseFull -> causeChain indent chain
+  CauseSummary -> [indent <> "= caused by: " <> summaryOf glyphs c | c <- chain]
   where
     chain = walkCauses (goRelatedDepth opts) sd
     cmode = goColorMode opts
@@ -284,17 +342,35 @@ causeLinesFor opts detail glyphs indent sd = case detail of
       (ind <> "= caused by: " <> summaryOf glyphs c)
         : map (nest <>) (ownSnippet ++ ownHelpSee ++ ownSep ++ ownRelated ++ ownRest)
       where
-        ownGw      = gutterWidth (context ce)
-        ownIndent  = sp (ownGw + 1)
-        ownSnippet = snippetLines glyphs (severity ce) cmode (goHighlighter opts)
-                       (goTabWidth opts) (goContextLines opts) ownGw (context ce)
-        ownHelpSee = helpSeeLines ownGw (fmap msgDoc (help ce))
-                       (fmap (linkDoc opts) (url ce))
-        ownRelated = relatedForest opts glyphs ownGw ownIndent
-                       (walkRelatedOf opts c)
-        ownRest    = causeChain ownIndent rest
-        ownSep     = [ ownIndent <> pretty (gRail glyphs)
-                     | not (null ownSnippet) && not (null (ownHelpSee ++ ownRelated ++ ownRest)) ]
+        ownGw = gutterWidth (context ce)
+        ownIndent = sp (ownGw + 1)
+        ownSnippet =
+          snippetLines
+            glyphs
+            (severity ce)
+            cmode
+            (goHighlighter opts)
+            (goTabWidth opts)
+            (goContextLines opts)
+            ownGw
+            (context ce)
+        ownHelpSee =
+          helpSeeLines
+            ownGw
+            (fmap msgDoc (help ce))
+            (fmap (linkDoc opts) (url ce))
+        ownRelated =
+          relatedForest
+            opts
+            glyphs
+            ownGw
+            ownIndent
+            (walkRelatedOf opts c)
+        ownRest = causeChain ownIndent rest
+        ownSep =
+          [ ownIndent <> pretty (gRail glyphs)
+          | not (null ownSnippet) && not (null (ownHelpSee ++ ownRelated ++ ownRest))
+          ]
 
 -- === Header ===============================================================
 
@@ -302,7 +378,7 @@ headerLine :: Severity -> Maybe DiagnosticCode -> Line -> Line
 headerLine sev mcode msg =
   annotate (AnnSeverity sev) (pretty (word <> codePart <> ":")) <> " " <> msg
   where
-    word     = T.takeWhile (/= ':') (severityGraphicalHeader (severityLabels sev))
+    word = T.takeWhile (/= ':') (severityGraphicalHeader (severityLabels sev))
     codePart = maybe "" (\c -> "[" <> unDiagnosticCode c <> "]") mcode
 
 -- === Snippet ==============================================================
@@ -316,7 +392,7 @@ gutterWidth :: Context -> Int
 gutterWidth ctx = length (show (foldr max 1 (concatMap okEndLines (contextSourceGroups ctx))))
   where
     okEndLines (SourceGroup _ lbls) =
-      [ lcLine (resolvedEnd rs) | Labeled (LabelOk rs) _ _ <- NE.toList lbls ]
+      [lcLine (resolvedEnd rs) | Labeled (LabelOk rs) _ _ <- NE.toList lbls]
 
 -- | One graphical block (location line, gutter, source, carets) per source
 -- group, in group order, separated by a lone rail line -- the same
@@ -326,18 +402,36 @@ gutterWidth ctx = length (show (foldr max 1 (concatMap okEndLines (contextSource
 -- block 'groupSnippetLines' always produced, with no separator: this is a
 -- strict generalisation, not a different rendering for the case that already
 -- worked.
-snippetLines
-  :: Glyphs -> Severity -> ColorMode -> Maybe Highlighter -> Int -> Maybe Int
-  -> Int -> Context -> [Line]
+snippetLines ::
+  Glyphs ->
+  Severity ->
+  ColorMode ->
+  Maybe Highlighter ->
+  Int ->
+  Maybe Int ->
+  Int ->
+  Context ->
+  [Line]
 snippetLines glyphs sev cmode hl tabW ctxLines gw ctx =
-  intercalate [groupSep] (map (groupSnippetLines glyphs sev cmode hl tabW ctxLines gw)
-                              (contextSourceGroups ctx))
+  intercalate
+    [groupSep]
+    ( map
+        (groupSnippetLines glyphs sev cmode hl tabW ctxLines gw)
+        (contextSourceGroups ctx)
+    )
   where
     groupSep = sp (gw + 1) <> pretty (gRail glyphs)
 
-groupSnippetLines
-  :: Glyphs -> Severity -> ColorMode -> Maybe Highlighter -> Int -> Maybe Int
-  -> Int -> SourceGroup -> [Line]
+groupSnippetLines ::
+  Glyphs ->
+  Severity ->
+  ColorMode ->
+  Maybe Highlighter ->
+  Int ->
+  Maybe Int ->
+  Int ->
+  SourceGroup ->
+  [Line]
 groupSnippetLines glyphs sev cmode hl tabW ctxLines gw (SourceGroup src labels) =
   [locationLine, railBlank] ++ body
   where
@@ -348,8 +442,8 @@ groupSnippetLines glyphs sev cmode hl tabW ctxLines gw (SourceGroup src labels) 
     -- its answer for a line if it is that same text plus SGR colour codes.
     effHl = case cmode of
       ColorNever -> Nothing
-      _          -> hl
-    plainLines = [ expandTabs tabW (sanitizeLine t) | (_, t) <- scLines src (1, scLineCount src) ]
+      _ -> hl
+    plainLines = [expandTabs tabW (sanitizeLine t) | (_, t) <- scLines src (1, scLineCount src)]
     mHighlighted = effHl >>= \h -> applyHighlighter h (scName src) plainLines
     indexed = zip [0 ..] (NE.toList labels)
     -- Per-kind rank (0-based, "how many earlier labels share this one's
@@ -357,96 +451,144 @@ groupSnippetLines glyphs sev cmode hl tabW ctxLines gw (SourceGroup src labels) 
     -- zipped alongside the global index @i@. @i@ still drives colour cycling
     -- (labelDisplayStyle / mlSuffix, a separate and already-correct
     -- mechanism); @rank@ drives only the ColorNever glyph (caretGlyph).
-    okLabelKinds = [ k | (_, Labeled (LabelOk _) k _) <- indexed ]
-    ranks        = kindRank okLabelKinds
-    oks   = [ (i, rs, k, rank, msgDoc <$> txt)
-            | ((i, Labeled (LabelOk rs) k txt), rank) <- zip indexed ranks ]
-    stale = [ ()                      |     Labeled (LabelStale _) _ _   <- map snd indexed ]
+    okLabelKinds = [k | (_, Labeled (LabelOk _) k _) <- indexed]
+    ranks = kindRank okLabelKinds
+    oks =
+      [ (i, rs, k, rank, msgDoc <$> txt)
+      | ((i, Labeled (LabelOk rs) k txt), rank) <- zip indexed ranks
+      ]
+    stale = [() | Labeled (LabelStale _) _ _ <- map snd indexed]
 
     railIndent = sp (gw + 1)
-    railBlank  = railIndent <> pretty (gRail glyphs)
+    railBlank = railIndent <> pretty (gRail glyphs)
     locationLine = railIndent <> pretty (gCorner glyphs) <> pretty (gDash glyphs) <> " " <> pretty locText
     -- The source name is untrusted display text (a POSIX file name may
     -- contain any byte but '/' and NUL), so it is escaped, visibly, here.
     shownName = escapeInline (scName src)
     locText = maybe shownName posText locRs
-    posText rs = shownName
-                   <> ":" <> tshow (lcLine (resolvedStart rs))
-                   <> ":" <> tshow (lcColumn (resolvedStart rs))
-    locRs = case [ rs | (_, rs, Primary, _, _) <- oks ] of
-      (rs:_) -> Just rs
-      []     -> case oks of ((_, rs, _, _, _):_) -> Just rs; _ -> Nothing
+    posText rs =
+      shownName
+        <> ":"
+        <> tshow (lcLine (resolvedStart rs))
+        <> ":"
+        <> tshow (lcColumn (resolvedStart rs))
+    locRs = case [rs | (_, rs, Primary, _, _) <- oks] of
+      (rs : _) -> Just rs
+      [] -> case oks of ((_, rs, _, _, _) : _) -> Just rs; _ -> Nothing
 
     -- Multi-line spans get connector lanes; single-line labels get carets.
     startLineOf rs = lcLine (resolvedStart rs)
-    endLineOf   rs = lcLine (resolvedEnd rs)
-    isMulti     rs = startLineOf rs < endLineOf rs
-    multis = [ (startLineOf rs, endLineOf rs, k, txt) | (_, rs, k, _, txt) <- oks, isMulti rs ]
-    laneAssign = assignLanes [ (s, e) | (s, e, _, _) <- multis ]
+    endLineOf rs = lcLine (resolvedEnd rs)
+    isMulti rs = startLineOf rs < endLineOf rs
+    multis = [(startLineOf rs, endLineOf rs, k, txt) | (_, rs, k, _, txt) <- oks, isMulti rs]
+    laneAssign = assignLanes [(s, e) | (s, e, _, _) <- multis]
     nLanes = laneCount laneAssign
     laneInfo = zipWith (\(lane, iv) (_, _, k, txt) -> (lane, iv, k, txt)) laneAssign multis
     gsep = if nLanes > 0 then T.singleton ' ' else T.empty
-    laneIvAt lane l = case [ iv | (lane', iv@(s, e), _, _) <- laneInfo
-                                , lane' == lane, s <= l, l <= e ] of
+    laneIvAt lane l = case [ iv
+                           | (lane', iv@(s, e), _, _) <- laneInfo,
+                             lane' == lane,
+                             s <= l,
+                             l <= e
+                           ] of
       (iv : _) -> Just iv
-      []       -> Nothing
-    glyphOfCell Open    = gMLopen glyphs
+      [] -> Nothing
+    glyphOfCell Open = gMLopen glyphs
     glyphOfCell Through = gMLthru glyphs
-    glyphOfCell Close   = gMLclose glyphs
-    glyphOfCell Blank   = ' '
-    srcGutter l = if nLanes == 0 then T.empty
-                  else T.pack [ maybe ' ' (\iv -> glyphOfCell (cellAt iv l)) (laneIvAt lane l)
-                              | lane <- [0 .. nLanes - 1] ] <> gsep
+    glyphOfCell Close = gMLclose glyphs
+    glyphOfCell Blank = ' '
+    srcGutter l =
+      if nLanes == 0
+        then T.empty
+        else
+          T.pack
+            [ maybe ' ' (\iv -> glyphOfCell (cellAt iv l)) (laneIvAt lane l)
+            | lane <- [0 .. nLanes - 1]
+            ]
+            <> gsep
     contBelow lane l = case laneIvAt lane l of
       Just (s, e) -> s <= l && l < e
-      Nothing     -> False
-    caretGutter l = if nLanes == 0 then T.empty
-                    else T.pack [ if contBelow lane l then gMLthru glyphs else ' '
-                                | lane <- [0 .. nLanes - 1] ] <> gsep
-    mlSuffix l = mconcat
-      [ "  " <> annotate (labelRole sev k lane) t
-      | (lane, (_, e), k, mt) <- laneInfo, e == l, Just t <- [mt] ]
+      Nothing -> False
+    caretGutter l =
+      if nLanes == 0
+        then T.empty
+        else
+          T.pack
+            [ if contBelow lane l then gMLthru glyphs else ' '
+            | lane <- [0 .. nLanes - 1]
+            ]
+            <> gsep
+    mlSuffix l =
+      mconcat
+        [ "  " <> annotate (labelRole sev k lane) t
+        | (lane, (_, e), k, mt) <- laneInfo,
+          e == l,
+          Just t <- [mt]
+        ]
 
     body = okBlock ++ staleBlock
-    okBlock = case [ startLineOf rs | (_, rs, _, _, _) <- oks ]
-                    ++ [ endLineOf rs | (_, rs, _, _, _) <- oks, isMulti rs ] of
-      []       -> []
+    okBlock = case [startLineOf rs | (_, rs, _, _, _) <- oks]
+      ++ [endLineOf rs | (_, rs, _, _, _) <- oks, isMulti rs] of
+      [] -> []
       (s : ss) -> concatMap (renderEntry win) plan
-        where plan   = planLines ctxLines (displayableLineCount src (s : ss)) (s : ss)
-              showns = [ l | ShowLine l <- plan ]
-              -- Fetch only the lines the plan shows, as a few contiguous
-              -- windows: a plan that elides the middle of a long file must
-              -- not materialise the middle.
-              win    = IM.fromList (concat [ scLines src r | r <- lineRuns showns ])
-    renderEntry _   (ElideLines _) = [railIndent <> pretty (gVellip glyphs)]
-    renderEntry win (ShowLine l)   = lineWithCarets win l
+        where
+          plan = planLines ctxLines (displayableLineCount src (s : ss)) (s : ss)
+          showns = [l | ShowLine l <- plan]
+          -- Fetch only the lines the plan shows, as a few contiguous
+          -- windows: a plan that elides the middle of a long file must
+          -- not materialise the middle.
+          win = IM.fromList (concat [scLines src r | r <- lineRuns showns])
+    renderEntry _ (ElideLines _) = [railIndent <> pretty (gVellip glyphs)]
+    renderEntry win (ShowLine l) = lineWithCarets win l
     lineWithCarets win l = numbered : caretsHere
       where
-        srcLine   = sanitizeLine (lineLookup win l)
-        plainSrc  = expandTabs tabW srcLine
-        highlit   = highlightLine mHighlighted l plainSrc
+        srcLine = sanitizeLine (lineLookup win l)
+        plainSrc = expandTabs tabW srcLine
+        highlit = highlightLine mHighlighted l plainSrc
         -- A highlighted line is marked, so a consumer that is not a terminal
         -- can strip the highlighter's own escapes; an unhighlighted one is not.
-        displayed | highlit == plainSrc = pretty plainSrc
-                  | otherwise           = annotate AnnHighlighted (pretty highlit)
-        numbered  = pretty (T.justifyRight gw ' ' (tshow l)) <> " " <> pretty (gRail glyphs) <> " "
-                     <> pretty (srcGutter l) <> displayed <> mlSuffix l
+        displayed
+          | highlit == plainSrc = pretty plainSrc
+          | otherwise = annotate AnnHighlighted (pretty highlit)
+        numbered =
+          pretty (T.justifyRight gw ' ' (tshow l))
+            <> " "
+            <> pretty (gRail glyphs)
+            <> " "
+            <> pretty (srcGutter l)
+            <> displayed
+            <> mlSuffix l
         caretsHere =
           [ caretLine l i rs k rank txt srcLine
-          | (i, rs, k, rank, txt) <- oks, not (isMulti rs), startLineOf rs == l ]
+          | (i, rs, k, rank, txt) <- oks,
+            not (isMulti rs),
+            startLineOf rs == l
+          ]
     caretLine l i rs k rank txt srcLine =
-      railIndent <> pretty (gRail glyphs) <> " " <> pretty (caretGutter l)
+      railIndent
+        <> pretty (gRail glyphs)
+        <> " "
+        <> pretty (caretGutter l)
         <> sp dispStart
-        <> annotate (labelRole sev k i)
-             (pretty (T.replicate cw (T.singleton (caretGlyph cmode k rank))) <> maybe mempty (" " <>) txt)
+        <> annotate
+          (labelRole sev k i)
+          (pretty (T.replicate cw (T.singleton (caretGlyph cmode k rank))) <> maybe mempty (" " <>) txt)
       where
-        (dispStart, cw) = caretLayout tabW srcLine (lcColumn (resolvedStart rs))
-                                      (spanCharLen rs)
+        (dispStart, cw) =
+          caretLayout
+            tabW
+            srcLine
+            (lcColumn (resolvedStart rs))
+            (spanCharLen rs)
 
     staleBlock =
-      [ railIndent <> pretty (gRail glyphs) <> " (span unavailable "
-          <> pretty (gEmDash glyphs) <> " source no longer matches at this position)"
-      | _ <- stale ]
+      [ railIndent
+          <> pretty (gRail glyphs)
+          <> " (span unavailable "
+          <> pretty (gEmDash glyphs)
+          <> " source no longer matches at this position)"
+      | _ <- stale
+      ]
 
 spanCharLen :: ResolvedSpan -> Int
 spanCharLen = unLength . spanLength
@@ -455,22 +597,26 @@ spanCharLen = unLength . spanLength
 
 helpSeeLines :: Int -> Maybe Line -> Maybe Line -> [Line]
 helpSeeLines gw mhelp murl =
-     [ eqIndent <> "= help: " <> h | Just h <- [mhelp] ]
-  ++ [ eqIndent <> "= see: "  <> u | Just u <- [murl] ]
-  where eqIndent = sp (gw + 1)
+  [eqIndent <> "= help: " <> h | Just h <- [mhelp]]
+    ++ [eqIndent <> "= see: " <> u | Just u <- [murl]]
+  where
+    eqIndent = sp (gw + 1)
 
 -- === Related nesting ======================================================
 
 -- Render the related section under a parent, given the parent's eq-line indent.
 relatedForest :: GraphicalOptions -> Glyphs -> Int -> Line -> RelatedTree -> [Line]
 relatedForest opts glyphs _gw indent (RelatedTree parentDiag children term) =
-     concatMap (relatedChild opts glyphs indent) children
-  ++ depthNote
+  concatMap (relatedChild opts glyphs indent) children
+    ++ depthNote
   where
     depthNote = case term of
       DepthTruncated ->
-        [indent <> "= related: (" <> pretty (tshow (numRelated parentDiag))
-                <> " more related diagnostics omitted)"]
+        [ indent
+            <> "= related: ("
+            <> pretty (tshow (numRelated parentDiag))
+            <> " more related diagnostics omitted)"
+        ]
       BudgetTruncated ->
         [indent <> "= related: (further related diagnostics omitted)"]
       _ -> []
@@ -484,33 +630,38 @@ relatedChild opts glyphs indent node@(RelatedTree childDiag _ term) =
   case term of
     CycleOmitted -> [indent <> "= related: (cycle omitted)"]
     _ ->
-        (indent <> "= related: " <> summaryOf glyphs childDiag)
-      : map (nest <>) (childSnippet ++ childSep ++ childCauses ++ childRelated)
+      (indent <> "= related: " <> summaryOf glyphs childDiag)
+        : map (nest <>) (childSnippet ++ childSep ++ childCauses ++ childRelated)
   where
-    nest        = "  " :: Line
-    childGw     = withDiag childDiag (gutterWidth . context)
+    nest = "  " :: Line
+    childGw = withDiag childDiag (gutterWidth . context)
     childIndent = sp (childGw + 1)
-    childSnippet = withDiag childDiag
-      (\ce -> snippetLines glyphs (severity ce) (goColorMode opts) (goHighlighter opts) (goTabWidth opts) (goContextLines opts) childGw (context ce))
+    childSnippet =
+      withDiag
+        childDiag
+        (\ce -> snippetLines glyphs (severity ce) (goColorMode opts) (goHighlighter opts) (goTabWidth opts) (goContextLines opts) childGw (context ce))
     -- Same call, same shape, as 'renderRoot': a related diagnostic's own
     -- "caused by" chain renders exactly as the root's would, just nested.
-    childCauses  = causeLinesFor opts CauseSummary glyphs childIndent childDiag
+    childCauses = causeLinesFor opts CauseSummary glyphs childIndent childDiag
     childRelated = relatedForest opts glyphs childGw childIndent node
-    childSep     = [childIndent <> pretty (gRail glyphs)
-                   | not (null childSnippet) && not (null (childCauses ++ childRelated))]
+    childSep =
+      [ childIndent <> pretty (gRail glyphs)
+      | not (null childSnippet) && not (null (childCauses ++ childRelated))
+      ]
 
 summaryOf :: Glyphs -> SomeDiagnostic -> Line
 summaryOf glyphs (SomeDiagnostic e) =
   case code e of
-    Just c  -> pretty (unDiagnosticCode c) <> " " <> pretty (gEmDash glyphs) <> " " <> msg
+    Just c -> pretty (unDiagnosticCode c) <> " " <> pretty (gEmDash glyphs) <> " " <> msg
     Nothing -> msg
-  where msg = msgDoc (message e)
+  where
+    msg = msgDoc (message e)
 
 numRelated :: SomeDiagnostic -> Int
 numRelated (SomeDiagnostic e) = length (related e)
 
 -- Apply a function that needs the concrete diagnostic behind a 'SomeDiagnostic'.
-withDiag :: SomeDiagnostic -> (forall e. Diagnostic e => e -> a) -> a
+withDiag :: SomeDiagnostic -> (forall e. (Diagnostic e) => e -> a) -> a
 withDiag (SomeDiagnostic e) f = f e
 
 -- === Small helpers ========================================================
@@ -538,7 +689,7 @@ lineRuns :: [Int] -> [(Int, Int)]
 lineRuns = foldr step [] . IS.toAscList . IS.fromList
   where
     step l ((a, b) : rest) | l + 1 == a = (l, b) : rest
-    step l acc                          = (l, l) : acc
+    step l acc = (l, l) : acc
 
-tshow :: Show a => a -> Text
+tshow :: (Show a) => a -> Text
 tshow = T.pack . show

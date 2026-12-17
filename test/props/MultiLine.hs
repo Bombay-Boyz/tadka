@@ -7,23 +7,23 @@
 -- regardless of how lanes overlap.
 module MultiLine (group) where
 
-import           Data.Text                  (Text)
-import qualified Data.Text                  as T
-
-import           Hedgehog
-import qualified Hedgehog.Gen               as Gen
-import qualified Hedgehog.Range             as Range
-
-import           Tadka
-import           Tadka.Internal             (buildContext)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Hedgehog
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Tadka
+import Tadka.Internal (buildContext)
 
 group :: Group
-group = Group "Multi-line rendering"
-  [ ("every multi-line span opens and closes once", prop_balanced)
-  , ("a multi-line label's text is shown",          prop_labelShown)
-  ]
+group =
+  Group
+    "Multi-line rendering"
+    [ ("every multi-line span opens and closes once", prop_balanced),
+      ("a multi-line label's text is shown", prop_labelShown)
+    ]
 
-rightOrErr :: Show a => Either a b -> b
+rightOrErr :: (Show a) => Either a b -> b
 rightOrErr = either (error . show) id
 
 -- 10 lines of 5 chars each; line L (1-based) starts at offset (L-1)*6.
@@ -32,37 +32,39 @@ srcTen = rightOrErr (mkNamedSource "m.hs" (T.intercalate (T.singleton '\n') (rep
 
 spanOfLines :: Int -> Int -> Span
 spanOfLines a b = rightOrErr (mkSpan start (endOff - start))
-  where start  = (a - 1) * 6
-        endOff = (b - 1) * 6 + 3
+  where
+    start = (a - 1) * 6
+    endOff = (b - 1) * 6 + 3
 
 data ML = ML Context
+
 instance Diagnostic ML where
-  message _   = "multi-line diagnostic"
+  message _ = "multi-line diagnostic"
   context (ML c) = c
 
 mkDiag :: [(Int, Int)] -> ML
-mkDiag pairs = ML (buildContext srcTen [ (spanOfLines a b, Just "here") | (a, b) <- pairs ])
+mkDiag pairs = ML (buildContext srcTen [(spanOfLines a b, Just "here") | (a, b) <- pairs])
 
-gfx :: Diagnostic e => e -> Text
+gfx :: (Diagnostic e) => e -> Text
 gfx e = case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
   SomeRenderer r@(Graphical _) -> renderText r e
-  _                            -> ""
+  _ -> ""
 
 open, close :: Text
-open  = T.singleton '\x256D'   -- ╭
-close = T.singleton '\x2570'   -- ╰
+open = T.singleton '\x256D' -- ╭
+close = T.singleton '\x2570' -- ╰
 
 genPairs :: Gen [(Int, Int)]
 genPairs = Gen.list (Range.linear 0 4) $ do
   a <- Gen.int (Range.linear 1 9)
-  b <- Gen.int (Range.linear (a + 1) 10)   -- strictly multi-line
+  b <- Gen.int (Range.linear (a + 1) 10) -- strictly multi-line
   pure (a, b)
 
 prop_balanced :: Property
 prop_balanced = property $ do
   pairs <- forAll genPairs
   let out = gfx (mkDiag pairs)
-  T.count open  out === length pairs
+  T.count open out === length pairs
   T.count close out === length pairs
 
 prop_labelShown :: Property

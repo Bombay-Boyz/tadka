@@ -23,29 +23,39 @@
 --
 -- No compatibility guarantee.
 module Tadka.Internal.Exception
-  ( DiagnosticException (..)
-  , diagnosticShow
-  , throwDiagnostic
-  , catchDiagnostic
-  , installPanicHook
-  ) where
+  ( DiagnosticException (..),
+    diagnosticShow,
+    throwDiagnostic,
+    catchDiagnostic,
+    installPanicHook,
+  )
+where
 
-import           Control.Exception       (Exception (..), SomeAsyncException (..), SomeException,
-                                          catch, fromException, throwIO)
-import           Data.IORef              (IORef, atomicModifyIORef', newIORef, readIORef)
-import           Data.Maybe              (fromMaybe)
-import           System.IO.Unsafe        (unsafePerformIO)
-import qualified Data.Text               as T
-import           System.IO               (stderr)
-import           GHC.Conc                 (getUncaughtExceptionHandler,
-                                           setUncaughtExceptionHandler)
-
-import           Tadka.Internal.Config    (Config, defaultConfig)
-import           Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
-import           Tadka.Internal.Terminal   (pureConfig)
-import           Tadka.Internal.Render   (reportDiagnosticTo)
-import           Tadka.Internal.Renderer.Narratable
-                   (narratableOptions, renderNarratable)
+import Control.Exception
+  ( Exception (..),
+    SomeAsyncException (..),
+    SomeException,
+    catch,
+    fromException,
+    throwIO,
+  )
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.Maybe (fromMaybe)
+import Data.Text qualified as T
+import GHC.Conc
+  ( getUncaughtExceptionHandler,
+    setUncaughtExceptionHandler,
+  )
+import System.IO (stderr)
+import System.IO.Unsafe (unsafePerformIO)
+import Tadka.Internal.Config (Config, defaultConfig)
+import Tadka.Internal.Diagnostic (Diagnostic (..), SomeDiagnostic (..))
+import Tadka.Internal.Render (reportDiagnosticTo)
+import Tadka.Internal.Renderer.Narratable
+  ( narratableOptions,
+    renderNarratable,
+  )
+import Tadka.Internal.Terminal (pureConfig)
 
 -- | A 'Diagnostic' value, packaged as an ordinary GHC exception. The one,
 -- documented way to make a 'Diagnostic' participate in
@@ -69,14 +79,14 @@ instance Exception DiagnosticException
 -- | A 'DiagnosticException' is a diagnostic: it answers every question as the
 -- diagnostic it carries does.
 instance Diagnostic DiagnosticException where
-  message         (DiagnosticException sd) = message sd
-  context         (DiagnosticException sd) = context sd
-  code            (DiagnosticException sd) = code sd
-  severity        (DiagnosticException sd) = severity sd
-  help            (DiagnosticException sd) = help sd
-  url             (DiagnosticException sd) = url sd
-  related         (DiagnosticException sd) = related sd
-  diagnosticId    (DiagnosticException sd) = diagnosticId sd
+  message (DiagnosticException sd) = message sd
+  context (DiagnosticException sd) = context sd
+  code (DiagnosticException sd) = code sd
+  severity (DiagnosticException sd) = severity sd
+  help (DiagnosticException sd) = help sd
+  url (DiagnosticException sd) = url sd
+  related (DiagnosticException sd) = related sd
+  diagnosticId (DiagnosticException sd) = diagnosticId sd
   diagnosticCause (DiagnosticException sd) = diagnosticCause sd
 
 -- | The plain-prose rendering 'DiagnosticException''s 'Show' instance uses,
@@ -88,12 +98,12 @@ instance Diagnostic DiagnosticException where
 -- 'throwIO'\/'catch'-able /as that exact type/, with GHC's ordinary
 -- type-directed exception dispatch distinguishing it from any other
 -- exception — no wrapper, no 'Data.Typeable' downcasting required.
-diagnosticShow :: Diagnostic e => e -> String
+diagnosticShow :: (Diagnostic e) => e -> String
 diagnosticShow = T.unpack . renderNarratable (narratableOptions (pureConfig defaultConfig))
 
 -- | Throw a 'Diagnostic' as an ordinary GHC exception, wrapped in
 -- 'DiagnosticException'.
-throwDiagnostic :: Diagnostic e => e -> IO a
+throwDiagnostic :: (Diagnostic e) => e -> IO a
 throwDiagnostic = throwIO . DiagnosticException . SomeDiagnostic
 
 -- | Catch any exception thrown via 'throwDiagnostic' (or a direct
@@ -133,7 +143,7 @@ installPanicHook :: Config -> IO ()
 installPanicHook cfg = do
   previous <- atomicModifyIORef' panicHookConfig (Just cfg,)
   case previous of
-    Just _  -> pure ()   -- already installed: only the configuration changed
+    Just _ -> pure () -- already installed: only the configuration changed
     Nothing -> do
       fallback <- getUncaughtExceptionHandler
       setUncaughtExceptionHandler (handler fallback)
@@ -145,7 +155,7 @@ installPanicHook cfg = do
         reportDiagnosticTo stderr current e `catch` \(rendering :: SomeException) ->
           case fromException rendering of
             Just (SomeAsyncException _) -> throwIO rendering
-            Nothing                     -> fallback se
+            Nothing -> fallback se
       Nothing -> fallback se
 
 -- | The configuration of the installed panic hook, if one is installed.

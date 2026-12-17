@@ -21,22 +21,28 @@
 -- example.
 module LabelCollection (group) where
 
-import qualified Data.Aeson                as A
-import           Data.Text                 (Text)
-import qualified Data.Text                 as T
-import qualified Data.Text.Lazy             as TL
-import qualified Data.Text.Lazy.Encoding    as TLE
-import           Prettyprinter              (pretty)
+import Data.Aeson qualified as A
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.Lazy qualified as TL
+import Data.Text.Lazy.Encoding qualified as TLE
+import Hedgehog
+  ( Gen,
+    Group (..),
+    Property,
+    assert,
+    forAll,
+    property,
+    withTests,
+    (===),
+  )
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Prettyprinter (pretty)
+import Tadka
+import Tadka.Internal (buildContext, buildContextWith)
 
-import           Hedgehog                  (Group (..), Gen, Property, assert, forAll, property,
-                                             withTests, (===))
-import qualified Hedgehog.Gen               as Gen
-import qualified Hedgehog.Range             as Range
-
-import           Tadka
-import           Tadka.Internal            (buildContext, buildContextWith)
-
-rightOrErr :: Show a => Either a b -> b
+rightOrErr :: (Show a) => Either a b -> b
 rightOrErr = either (error . show) id
 
 -- A source with distinct single-character spans at offsets 0, 5, 10, ...,
@@ -53,58 +59,65 @@ srcV = rightOrErr (mkNamedSource "f.hs" srcText)
 -- exercises the `buildContext` (no-secondary) branch purely through a
 -- collection, and specifically that "anchor on the first primary label"
 -- falls on the collection's first element when it is the only label source.
-data AllOcc = AllOcc { aoSrc :: NamedSource, aoSpans :: [Span] }
+data AllOcc = AllOcc {aoSrc :: NamedSource, aoSpans :: [Span]}
 
-deriveDiagnostic defaultSpec
-  { specSourceField           = Just 'aoSrc
-  , specLabelCollectionFields = [('aoSpans, "matches the banned pattern")]
-  , specMessage               = Just [| \_ -> pretty ("banned pattern used" :: Text) |]
-  }
+deriveDiagnostic
+  defaultSpec
+    { specSourceField = Just 'aoSrc,
+      specLabelCollectionFields = [('aoSpans, "matches the banned pattern")],
+      specMessage = Just [|\_ -> pretty ("banned pattern used" :: Text)|]
+    }
   ''AllOcc
 
-data AllOccManual = AllOccManual { aomSrc :: NamedSource, aomSpans :: [Span] }
+data AllOccManual = AllOccManual {aomSrc :: NamedSource, aomSpans :: [Span]}
 
 instance Diagnostic AllOccManual where
   message _ = pretty ("banned pattern used" :: Text)
-  context e = buildContext (aomSrc e)
-    [ (s, Just "matches the banned pattern") | s <- aomSpans e ]
+  context e =
+    buildContext
+      (aomSrc e)
+      [(s, Just "matches the banned pattern") | s <- aomSpans e]
 
 -- Mixed: one fixed primary field (the offending redeclaration) plus a
 -- secondary *collection* field (every prior declaration) — exercises the
 -- `buildContextWith` branch with both a fixed and a collection source in the
 -- same instance, fixed field first as documented.
-data Dup = Dup { dSrc :: NamedSource, dNew :: Span, dPrev :: [Span] }
+data Dup = Dup {dSrc :: NamedSource, dNew :: Span, dPrev :: [Span]}
 
-deriveDiagnostic defaultSpec
-  { specSourceField                    = Just 'dSrc
-  , specLabelFields                    = [('dNew, "redeclared here")]
-  , specSecondaryLabelCollectionFields = [('dPrev, "previously declared here")]
-  , specMessage                        = Just [| \_ -> pretty ("duplicate declaration" :: Text) |]
-  }
+deriveDiagnostic
+  defaultSpec
+    { specSourceField = Just 'dSrc,
+      specLabelFields = [('dNew, "redeclared here")],
+      specSecondaryLabelCollectionFields = [('dPrev, "previously declared here")],
+      specMessage = Just [|\_ -> pretty ("duplicate declaration" :: Text)|]
+    }
   ''Dup
 
-data DupManual = DupManual { dmSrc :: NamedSource, dmNew :: Span, dmPrev :: [Span] }
+data DupManual = DupManual {dmSrc :: NamedSource, dmNew :: Span, dmPrev :: [Span]}
 
 instance Diagnostic DupManual where
   message _ = pretty ("duplicate declaration" :: Text)
-  context e = buildContextWith (dmSrc e)
-    (  [ (dmNew e, Primary, Just "redeclared here") ]
-    ++ [ (s, Secondary, Just "previously declared here") | s <- dmPrev e ] )
+  context e =
+    buildContextWith
+      (dmSrc e)
+      ( [(dmNew e, Primary, Just "redeclared here")]
+          ++ [(s, Secondary, Just "previously declared here") | s <- dmPrev e]
+      )
 
-gfx :: Diagnostic e => e -> Text
+gfx :: (Diagnostic e) => e -> Text
 gfx e = case selectRenderer . pureConfig $ (withColorMode ColorNever (withUnicodeMode UnicodeAlways (withTarget TGraphical defaultConfig))) of
   SomeRenderer r@(Graphical _) -> renderText r e
-  _                            -> ""
+  _ -> ""
 
-nar :: Diagnostic e => e -> Text
+nar :: (Diagnostic e) => e -> Text
 nar e = case selectRenderer . pureConfig $ (withTarget TNarratable defaultConfig) of
   SomeRenderer r@(Narratable _) -> render r e
-  _                             -> ""
+  _ -> ""
 
-jsn :: Diagnostic e => e -> Text
+jsn :: (Diagnostic e) => e -> Text
 jsn e = case selectRenderer . pureConfig $ (withTarget TJson defaultConfig) of
   SomeRenderer r@(Json _) -> TL.toStrict (TLE.decodeUtf8 (A.encode (render r e)))
-  _                       -> ""
+  _ -> ""
 
 -- A handful of valid, in-bounds single-character offsets to draw spans from
 -- ('srcText' is 43 characters, offsets 0..42).
@@ -161,10 +174,12 @@ prop_totalityLargeCollection = withTests 1 . property $ do
   assert (T.length (gfx d) > 0)
 
 group :: Group
-group = Group "Collection labels in deriveDiagnostic"
-  [ ("all-primary collection: derived == manual (varying N)",       prop_allPrimaryCollectionDerivedEqualsManual)
-  , ("fixed primary + secondary collection: derived == manual",     prop_mixedFixedAndSecondaryCollectionDerivedEqualsManual)
-  , ("empty collection list == field omitted entirely",             prop_emptyCollectionIsFixedFieldsOnly)
-  , ("no fixed fields + empty collection == NoContext",              prop_emptyEverythingIsNoContext)
-  , ("a large collection renders without crashing (totality)",      prop_totalityLargeCollection)
-  ]
+group =
+  Group
+    "Collection labels in deriveDiagnostic"
+    [ ("all-primary collection: derived == manual (varying N)", prop_allPrimaryCollectionDerivedEqualsManual),
+      ("fixed primary + secondary collection: derived == manual", prop_mixedFixedAndSecondaryCollectionDerivedEqualsManual),
+      ("empty collection list == field omitted entirely", prop_emptyCollectionIsFixedFieldsOnly),
+      ("no fixed fields + empty collection == NoContext", prop_emptyEverythingIsNoContext),
+      ("a large collection renders without crashing (totality)", prop_totalityLargeCollection)
+    ]

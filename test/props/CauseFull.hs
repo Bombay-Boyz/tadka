@@ -6,31 +6,31 @@
 -- @related@ with no @diagnosticId@ to cut them short.
 module CauseFull (group) where
 
-import           Control.Exception (evaluate)
-import           Control.Monad.IO.Class (liftIO)
-import           Data.Text         (Text)
-import qualified Data.Text         as T
-import           System.Timeout    (timeout)
-
-import           Hedgehog
-import qualified Hedgehog.Gen      as Gen
-import qualified Hedgehog.Range    as Range
-import           Prettyprinter     (pretty)
-
-import           GenDiag           (GD (..))
-import           RenderUtil
-import           Tadka
-import           Tadka.Internal    (buildContext)
+import Control.Exception (evaluate)
+import Control.Monad.IO.Class (liftIO)
+import Data.Text (Text)
+import Data.Text qualified as T
+import GenDiag (GD (..))
+import Hedgehog
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Prettyprinter (pretty)
+import RenderUtil
+import System.Timeout (timeout)
+import Tadka
+import Tadka.Internal (buildContext)
 
 group :: Group
-group = Group "CauseFull"
-  [ ("every cause appears exactly once in every renderer",      prop_onceEach)
-  , ("the same holds under CauseSummary",                       prop_onceEachSummary)
-  , ("JSON lists the cause chain flat, not nested",             prop_jsonFlat)
-  , ("a cause's own snippet is shown only under CauseFull",     prop_snippet)
-  , ("cyclic cause/related structures render in bounded time",  prop_cyclesTerminate)
-  , ("their output is bounded in size",                         prop_cyclesBounded)
-  ]
+group =
+  Group
+    "CauseFull"
+    [ ("every cause appears exactly once in every renderer", prop_onceEach),
+      ("the same holds under CauseSummary", prop_onceEachSummary),
+      ("JSON lists the cause chain flat, not nested", prop_jsonFlat),
+      ("a cause's own snippet is shown only under CauseFull", prop_snippet),
+      ("cyclic cause/related structures render in bounded time", prop_cyclesTerminate),
+      ("their output is bounded in size", prop_cyclesBounded)
+    ]
 
 -- | A diagnostic with a message and an optional cause, nothing else.
 mk :: Text -> Maybe SomeDiagnostic -> GD
@@ -49,7 +49,7 @@ rootWith :: Int -> GD
 rootWith n = mk "ZZROOTZZ" (chainOf n 1)
 
 full, summary :: Config
-full    = withCauseDetail CauseFull plainConfig
+full = withCauseDetail CauseFull plainConfig
 summary = withCauseDetail CauseSummary plainConfig
 
 renderers :: [(String, Config -> GD -> Text)]
@@ -87,12 +87,18 @@ prop_jsonFlat = property $ do
 -- | A cause with its own source and label.
 innerCause :: GD
 innerCause =
-  GD "inner failure" Nothing
-     (buildContext src [(sp, Just (pretty ("inner label" :: Text)))])
-     Nothing Nothing [] Nothing Nothing
+  GD
+    "inner failure"
+    Nothing
+    (buildContext src [(sp, Just (pretty ("inner label" :: Text)))])
+    Nothing
+    Nothing
+    []
+    Nothing
+    Nothing
   where
     src = rightOrErr (mkNamedSource "cause.hs" "let inner = 1\n")
-    sp  = rightOrErr (mkSpan 4 5)
+    sp = rightOrErr (mkSpan 4 5)
 
 outer :: GD
 outer = mk "outer failure" (Just (SomeDiagnostic innerCause))
@@ -129,31 +135,37 @@ cyclic = [cycA, cycB, cycC, cycD]
 cases :: [(String, Config, GD)]
 cases =
   [ (name <> ", depth " <> show depth, cfg, d)
-  | depth <- [1, 8, 20 :: Int]
-  , d <- cyclic
-  , let cfg = withRelatedDepthLimit (fromIntegral depth) full
-  , (name, _) <- renderers
+  | depth <- [1, 8, 20 :: Int],
+    d <- cyclic,
+    let cfg = withRelatedDepthLimit (fromIntegral depth) full,
+    (name, _) <- renderers
   ]
 
 renderWith :: String -> Config -> GD -> Text
 renderWith name cfg d = case lookup name renderers of
-  Just r  -> r cfg d
+  Just r -> r cfg d
   Nothing -> ""
 
 caseName :: String -> String
 caseName = takeWhile (/= ',')
 
 prop_cyclesTerminate :: Property
-prop_cyclesTerminate = withTests 1 . property $
-  mapM_ (\(lbl, cfg, d) -> do
-           annotate lbl
-           r <- liftIO (timeout 10000000 (evaluate (T.length (renderWith (caseName lbl) cfg d))))
-           assert (r /= Nothing))
-        cases
+prop_cyclesTerminate =
+  withTests 1 . property $
+    mapM_
+      ( \(lbl, cfg, d) -> do
+          annotate lbl
+          r <- liftIO (timeout 10000000 (evaluate (T.length (renderWith (caseName lbl) cfg d))))
+          assert (r /= Nothing)
+      )
+      cases
 
 prop_cyclesBounded :: Property
-prop_cyclesBounded = withTests 1 . property $
-  mapM_ (\(lbl, cfg, d) -> do
-           annotate lbl
-           assert (T.length (renderWith (caseName lbl) cfg d) < 5000000))
-        cases
+prop_cyclesBounded =
+  withTests 1 . property $
+    mapM_
+      ( \(lbl, cfg, d) -> do
+          annotate lbl
+          assert (T.length (renderWith (caseName lbl) cfg d) < 5000000)
+      )
+      cases

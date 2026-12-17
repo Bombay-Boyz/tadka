@@ -25,32 +25,48 @@
 --
 -- No compatibility guarantee.
 module Tadka.Interop.GHC
-  ( SrcSpanConvError (..)
-  , spanFromSrcSpan
-  , offsetFromLineCol
+  ( SrcSpanConvError (..),
+    spanFromSrcSpan,
+    offsetFromLineCol,
+
     -- * Converting many spans against one source
-  , LineIndex
-  , mkLineIndex
-  , spanFromSrcSpanIx
-  , offsetFromLineColIx
+    LineIndex,
+    mkLineIndex,
+    spanFromSrcSpanIx,
+    offsetFromLineColIx,
+
     -- * GHC's column rule
-  , ghcColumnToCharIndex
-  ) where
+    ghcColumnToCharIndex,
+  )
+where
 
-import           Data.Bits        (shiftL, shiftR)
-import           Data.Text        (Text)
-import qualified Data.Text        as T
-import           GHC.Types.SrcLoc (SrcSpan (..), srcSpanEndCol, srcSpanEndLine,
-                                   srcSpanStartCol, srcSpanStartLine)
-
-import           Tadka            (LineIndex, Span, lineStartOffset, lineTextRaw,
-                                   mkLineIndex, mkSpan)
+import Data.Bits (shiftL, shiftR)
+import Data.Text (Text)
+import Data.Text qualified as T
+import GHC.Types.SrcLoc
+  ( SrcSpan (..),
+    srcSpanEndCol,
+    srcSpanEndLine,
+    srcSpanStartCol,
+    srcSpanStartLine,
+  )
+import Tadka
+  ( LineIndex,
+    Span,
+    lineStartOffset,
+    lineTextRaw,
+    mkLineIndex,
+    mkSpan,
+  )
 
 -- | Why a 'SrcSpan' could not be converted.
 data SrcSpanConvError
-  = UnhelpfulSrcSpan          -- ^ the span was an @UnhelpfulSpan@ (no real location)
-  | LineColOutOfBounds Int Int -- ^ a 1-based (line, column) not present in the source
-  | NegativeSpanLength        -- ^ end preceded start
+  = -- | the span was an @UnhelpfulSpan@ (no real location)
+    UnhelpfulSrcSpan
+  | -- | a 1-based (line, column) not present in the source
+    LineColOutOfBounds Int Int
+  | -- | end preceded start
+    NegativeSpanLength
   deriving (Eq, Show)
 
 -- | The 0-based index of the character that GHC reports at the given 1-based
@@ -69,16 +85,16 @@ ghcColumnToCharIndex line col = go 0 1 (T.unpack line)
   where
     go :: Int -> Int -> String -> Maybe Int
     go i c rest
-      | c == col  = Just i
-      | c >  col  = Nothing
+      | c == col = Just i
+      | c > col = Nothing
       | otherwise = case rest of
-          []        -> Nothing
+          [] -> Nothing
           (ch : cs) -> go (i + 1) (advance c ch) cs
 
     -- GHC.Types.SrcLoc.advanceSrcLoc, for the column only.
     advance :: Int -> Char -> Int
     advance c '\t' = (((c - 1) `shiftR` 3) + 1) `shiftL` 3 + 1
-    advance c _    = c + 1
+    advance c _ = c + 1
 
 -- | Convert a 1-based (line, column), in GHC's column units, into a 0-based
 -- character offset, or 'Nothing' if the position is not in bounds. Costs one
@@ -91,9 +107,9 @@ offsetFromLineCol = offsetFromLineColIx . mkLineIndex
 -- walk over the one line.
 offsetFromLineColIx :: LineIndex -> Int -> Int -> Maybe Int
 offsetFromLineColIx ix line col = do
-  txt   <- lineTextRaw ix line
+  txt <- lineTextRaw ix line
   start <- lineStartOffset ix line
-  i     <- ghcColumnToCharIndex txt col
+  i <- ghcColumnToCharIndex txt col
   pure (start + i)
 
 -- | Convert a GHC 'SrcSpan' to a tadka 'Span', given the source text (needed to
@@ -109,14 +125,15 @@ spanFromSrcSpan src = spanFromSrcSpanIx (mkLineIndex src)
 
 -- | 'spanFromSrcSpan' against a prebuilt 'LineIndex'.
 spanFromSrcSpanIx :: LineIndex -> SrcSpan -> Either SrcSpanConvError Span
-spanFromSrcSpanIx _  (UnhelpfulSpan _) = Left UnhelpfulSrcSpan
+spanFromSrcSpanIx _ (UnhelpfulSpan _) = Left UnhelpfulSrcSpan
 spanFromSrcSpanIx ix (RealSrcSpan rss _) =
-  case (offsetFromLineColIx ix (srcSpanStartLine rss) (srcSpanStartCol rss),
-        offsetFromLineColIx ix (srcSpanEndLine rss)   (srcSpanEndCol rss)) of
+  case ( offsetFromLineColIx ix (srcSpanStartLine rss) (srcSpanStartCol rss),
+         offsetFromLineColIx ix (srcSpanEndLine rss) (srcSpanEndCol rss)
+       ) of
     (Nothing, _) -> Left (LineColOutOfBounds (srcSpanStartLine rss) (srcSpanStartCol rss))
-    (_, Nothing) -> Left (LineColOutOfBounds (srcSpanEndLine rss)   (srcSpanEndCol rss))
+    (_, Nothing) -> Left (LineColOutOfBounds (srcSpanEndLine rss) (srcSpanEndCol rss))
     (Just s, Just e)
-      | e >= s    -> mkSpanNonNegative s (e - s)
+      | e >= s -> mkSpanNonNegative s (e - s)
       | otherwise -> Left NegativeSpanLength
 
 -- | 'mkSpan', specialised to a call site where both arguments are already

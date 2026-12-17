@@ -15,12 +15,11 @@
 -- snippets) are not checked.
 module DocCheck (checkDocs) where
 
-import           Data.List     (dropWhileEnd)
-import           Data.Text     (Text)
-import qualified Data.Text     as T
-import qualified Data.Text.IO  as TIO
-
-import           Example       (Example (..))
+import Data.List (dropWhileEnd)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.IO qualified as TIO
+import Example (Example (..))
 
 -- | The documents that are checked.
 docFiles :: [FilePath]
@@ -29,35 +28,40 @@ docFiles = ["README.md", "TADKA-TUTORIAL.md", "tadka-highlight/README.md"]
 -- | The compiled source that documented code must come from.
 sourceFiles :: [FilePath]
 sourceFiles =
-  [ "test/hello/Main.hs"
-  , "tadka-highlight/test/Smoke.hs"
-  , "test/docs/Example.hs"
-  , "test/docs/Examples/Quickstart.hs"
-  , "test/docs/Examples/Derive.hs"
-  , "test/docs/Examples/ViaGeneric.hs"
-  , "test/docs/Examples/Labels.hs"
-  , "test/docs/Examples/Chain.hs"
-  , "test/docs/Examples/MultiFile.hs"
-  , "test/docs/Examples/Family.hs"
-  , "test/docs/Examples/CustomSource.hs"
-  , "test/docs/Examples/AdHoc.hs"
-  , "test/docs/Examples/Highlight.hs"
-  , "test/docs/Examples/Formats.hs"
-  , "test/docs/Examples/Configure.hs"
+  [ "test/hello/Main.hs",
+    "tadka-highlight/test/Smoke.hs",
+    "test/docs/Example.hs",
+    "test/docs/Examples/Quickstart.hs",
+    "test/docs/Examples/Derive.hs",
+    "test/docs/Examples/ViaGeneric.hs",
+    "test/docs/Examples/Labels.hs",
+    "test/docs/Examples/Chain.hs",
+    "test/docs/Examples/MultiFile.hs",
+    "test/docs/Examples/Family.hs",
+    "test/docs/Examples/CustomSource.hs",
+    "test/docs/Examples/AdHoc.hs",
+    "test/docs/Examples/Highlight.hs",
+    "test/docs/Examples/Formats.hs",
+    "test/docs/Examples/Configure.hs"
   ]
 
 -- | Names that must not appear in documentation: APIs and licences that no
 -- longer exist.
 staleTerms :: [Text]
 staleTerms =
-  [ "withHighlightMode", "HighlightAuto", "HighlightLanguage", "HighlightMode"
-  , "Mozilla Public License", "MPL-2.0" ]
+  [ "withHighlightMode",
+    "HighlightAuto",
+    "HighlightLanguage",
+    "HighlightMode",
+    "Mozilla Public License",
+    "MPL-2.0"
+  ]
 
 data Block = Block
-  { blockLine   :: Int
-  , blockLang   :: Text
-  , blockMarker :: Maybe Text
-  , blockBody   :: Text
+  { blockLine :: Int,
+    blockLang :: Text,
+    blockMarker :: Maybe Text,
+    blockBody :: Text
   }
 
 -- | Fenced blocks, with the output marker (if any) that precedes each.
@@ -67,14 +71,14 @@ parseBlocks = go 1 Nothing
     go :: Int -> Maybe Text -> [Text] -> [Block]
     go _ _ [] = []
     go n prev (l : ls)
-      | Just info <- T.stripPrefix "```" l
-      , not (T.null (T.strip info)) =
+      | Just info <- T.stripPrefix "```" l,
+        not (T.null (T.strip info)) =
           let (body, rest) = break (== "```") ls
-              used         = length body + 2
-          in Block n (T.strip info) (prev >>= outputMarker) (T.unlines body)
-               : go (n + used) Nothing (drop 1 rest)
+              used = length body + 2
+           in Block n (T.strip info) (prev >>= outputMarker) (T.unlines body)
+                : go (n + used) Nothing (drop 1 rest)
       | T.null (T.strip l) = go (n + 1) prev ls
-      | otherwise          = go (n + 1) (Just l) ls
+      | otherwise = go (n + 1) (Just l) ls
 
 -- | The example name in a line like @\<!-- output: quickstart --\>@.
 outputMarker :: Text -> Maybe Text
@@ -92,13 +96,15 @@ normalise =
 -- real output. Prints each problem; 'True' when there are none.
 checkDocs :: [(Example, Text)] -> IO Bool
 checkDocs outputs = do
-  sources   <- mapM TIO.readFile sourceFiles
-  docs      <- mapM TIO.readFile docFiles
+  sources <- mapM TIO.readFile sourceFiles
+  docs <- mapM TIO.readFile docFiles
   let corpus = T.intercalate "\n" (map (T.intercalate "\n" . map T.stripEnd . T.lines) sources)
-      problems = concat
-        [ [ file ++ ": " ++ p | p <- documentProblems corpus outputs doc ]
-        | (file, doc) <- zip docFiles docs ]
-        ++ consistencyProblems sources
+      problems =
+        concat
+          [ [file ++ ": " ++ p | p <- documentProblems corpus outputs doc]
+          | (file, doc) <- zip docFiles docs
+          ]
+          ++ consistencyProblems sources
   mapM_ putStrLn problems
   if null problems
     then putStrLn ("ok   documentation (" ++ show (length docFiles) ++ " files)") >> pure True
@@ -109,29 +115,31 @@ documentProblems corpus outputs doc =
   concatMap blockProblems (parseBlocks (T.lines doc)) ++ staleProblems
   where
     staleProblems =
-      [ "mentions removed name " ++ show t | t <- staleTerms, t `T.isInfixOf` doc ]
+      ["mentions removed name " ++ show t | t <- staleTerms, t `T.isInfixOf` doc]
 
     blockProblems b
       | blockLang b == "haskell" =
-          [ at b ++ "Haskell block is not part of any compiled example: "
+          [ at b
+              ++ "Haskell block is not part of any compiled example: "
               ++ show (firstLine (blockBody b))
-          | not (normalise (blockBody b) `T.isInfixOf` corpus) ]
+          | not (normalise (blockBody b) `T.isInfixOf` corpus)
+          ]
       | blockLang b == "text" = case blockMarker b of
           Nothing ->
-            [ at b ++ "a text block needs an '<!-- output: NAME -->' line before it" ]
-          Just name -> case [ out | (ex, out) <- outputs, T.pack (exName ex) == name ] of
-            []      -> [ at b ++ "no example is named " ++ show name ]
+            [at b ++ "a text block needs an '<!-- output: NAME -->' line before it"]
+          Just name -> case [out | (ex, out) <- outputs, T.pack (exName ex) == name] of
+            [] -> [at b ++ "no example is named " ++ show name]
             (out : _)
               | normalise (blockBody b) == normalise out -> []
               | otherwise ->
-                  [ at b ++ "does not match the real output of example " ++ show name ]
+                  [at b ++ "does not match the real output of example " ++ show name]
       | otherwise = []
 
     at b = "line " ++ show (blockLine b) ++ ": "
     firstLine = T.unpack . T.strip . head' . T.lines
     head' ls = case ls of
       (x : _) -> x
-      []      -> ""
+      [] -> ""
 
 -- | The program in test/hello must define its diagnostic exactly as the
 -- quick-start example does, so the output documented for one is the output of
@@ -139,17 +147,17 @@ documentProblems corpus outputs doc =
 consistencyProblems :: [Text] -> [String]
 consistencyProblems sources = case sources of
   (hello : _) ->
-    case [ s | s <- sources, "module Examples.Quickstart" `T.isInfixOf` s ] of
+    case [s | s <- sources, "module Examples.Quickstart" `T.isInfixOf` s] of
       (quick : _) ->
         case chunk quick of
           Just c | normalise c `T.isInfixOf` normalise hello -> []
-          _ -> [ "test/hello/Main.hs no longer matches the Quickstart example's definitions" ]
-      [] -> [ "the Quickstart example source was not found" ]
-  [] -> [ "no sources were read" ]
+          _ -> ["test/hello/Main.hs no longer matches the Quickstart example's definitions"]
+      [] -> ["the Quickstart example source was not found"]
+  [] -> ["no sources were read"]
   where
     startMarker = "-- | What went wrong, and where."
-    endMarker   = "(mkSpan 20 8)"
+    endMarker = "(mkSpan 20 8)"
     chunk t =
       let (_, fromStart) = T.breakOn startMarker t
-          (body, rest)   = T.breakOn endMarker fromStart
-      in if T.null fromStart || T.null rest then Nothing else Just (body <> endMarker)
+          (body, rest) = T.breakOn endMarker fromStart
+       in if T.null fromStart || T.null rest then Nothing else Just (body <> endMarker)

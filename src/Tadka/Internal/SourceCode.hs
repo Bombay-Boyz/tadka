@@ -13,17 +13,17 @@
 -- No compatibility guarantee for this module's path; the names are re-exported
 -- from "Tadka".
 module Tadka.Internal.SourceCode
-  ( SourceCode (..)
-  , SomeSource (..)
-  , someSource
-  ) where
+  ( SourceCode (..),
+    SomeSource (..),
+    someSource,
+  )
+where
 
-import           Data.Maybe           (fromMaybe)
-import           Data.Text            (Text)
-import qualified Data.Text            as T
-
-import           Tadka.Internal.LineIndex (indexLength, indexLineCount, lineTextRaw, locateOffset)
-import           Tadka.Internal.Types (LineCol (..), NamedSource, namedSourceIndex, sourceName)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Tadka.Internal.LineIndex (indexLength, indexLineCount, lineTextRaw, locateOffset)
+import Tadka.Internal.Types (LineCol (..), NamedSource, namedSourceIndex, sourceName)
 
 -- | A named body of source text that spans can point into.
 --
@@ -43,51 +43,57 @@ import           Tadka.Internal.Types (LineCol (..), NamedSource, namedSourceInd
 --   character, since offsets count it).
 class SourceCode a where
   -- | Name shown in reports, usually a file path.
-  scName      :: a -> Text
+  scName :: a -> Text
+
   -- | Length in code points: the unit 'Tadka.Internal.Types.Offset' and
   -- 'Tadka.Internal.Types.Length' are measured in.
-  scLength    :: a -> Int
+  scLength :: a -> Int
+
   -- | Number of lines.
   scLineCount :: a -> Int
+
   -- | A window of lines, inclusive on both ends, 1-based.
-  scLines     :: a -> (Int, Int) -> [(Int, Text)]
+  scLines :: a -> (Int, Int) -> [(Int, Text)]
+
   -- | The line and column of a code-point offset.
-  scLocate    :: a -> Int -> LineCol
+  scLocate :: a -> Int -> LineCol
 
 instance SourceCode NamedSource where
-  scName      = sourceName
-  scLength    = indexLength . namedSourceIndex
+  scName = sourceName
+  scLength = indexLength . namedSourceIndex
   scLineCount = indexLineCount . namedSourceIndex
   scLines ns (lo, hi) =
     [ (n, dropCR t)
-    | n <- [lo' .. min hi (indexLineCount ix)]
-    , Just t <- [lineTextRaw ix n]
+    | n <- [lo' .. min hi (indexLineCount ix)],
+      Just t <- [lineTextRaw ix n]
     ]
     where
-      ix  = namedSourceIndex ns
+      ix = namedSourceIndex ns
       lo' = max 1 lo
       dropCR t = fromMaybe t (T.stripSuffix (T.singleton '\r') t)
   scLocate ns off = LineCol line col
-    where (line, col) = locateOffset (namedSourceIndex ns) off
+    where
+      (line, col) = locateOffset (namedSourceIndex ns) off
 
 -- | Any 'SourceCode', with its type forgotten. This is what a
 -- 'Tadka.Internal.Context.Context' stores, and what to use to put sources of
 -- different types in one multi-source context.
-data SomeSource = forall s. SourceCode s => SomeSource s
+data SomeSource = forall s. (SourceCode s) => SomeSource s
 
 instance SourceCode SomeSource where
-  scName      (SomeSource s)   = scName s
-  scLength    (SomeSource s)   = scLength s
-  scLineCount (SomeSource s)   = scLineCount s
-  scLines     (SomeSource s)   = scLines s
-  scLocate    (SomeSource s)   = scLocate s
+  scName (SomeSource s) = scName s
+  scLength (SomeSource s) = scLength s
+  scLineCount (SomeSource s) = scLineCount s
+  scLines (SomeSource s) = scLines s
+  scLocate (SomeSource s) = scLocate s
 
 -- | Shows the source's name only: a source can be large, and 'Show' on a
 -- diagnostic is for debugging.
 instance Show SomeSource where
-  showsPrec d (SomeSource s) = showParen (d > 10) $
-    showString "SomeSource " . shows (scName s)
+  showsPrec d (SomeSource s) =
+    showParen (d > 10) $
+      showString "SomeSource " . shows (scName s)
 
 -- | Package any 'SourceCode' as a 'SomeSource'.
-someSource :: SourceCode s => s -> SomeSource
+someSource :: (SourceCode s) => s -> SomeSource
 someSource = SomeSource

@@ -6,26 +6,26 @@
 -- built-in one holding the same text.
 module SourceRender (group) where
 
-import           Data.List.NonEmpty (NonEmpty (..))
-import           Data.Text          (Text)
-import qualified Data.Text          as T
-
-import           Hedgehog
-import           Prettyprinter      (Doc, pretty)
-
-import           GenDiag            (GD (..))
-import           RenderUtil
-import           SourceLaws         (LineSource (..))
-import           Tadka
-import           Tadka.Internal     (buildContext, buildContextMulti)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
+import Data.Text qualified as T
+import GenDiag (GD (..))
+import Hedgehog
+import Prettyprinter (Doc, pretty)
+import RenderUtil
+import SourceLaws (LineSource (..))
+import Tadka
+import Tadka.Internal (buildContext, buildContextMulti)
 
 group :: Group
-group = Group "A custom SourceCode through the pipeline"
-  [ ("all three renderers show the custom source",            once prop_rendersCustom)
-  , ("custom and built-in sources render identically",        once prop_identical)
-  , ("a multi-source context can mix source types",           once prop_mixed)
-  , ("a label past the end of a custom source degrades",      once prop_stale)
-  ]
+group =
+  Group
+    "A custom SourceCode through the pipeline"
+    [ ("all three renderers show the custom source", once prop_rendersCustom),
+      ("custom and built-in sources render identically", once prop_identical),
+      ("a multi-source context can mix source types", once prop_mixed),
+      ("a label past the end of a custom source degrades", once prop_stale)
+    ]
 
 once :: PropertyT IO () -> Property
 once = withTests 1 . property
@@ -42,7 +42,7 @@ hereLabel = Just (pretty ("here" :: Text))
 span4 :: Span
 span4 = rightOrErr (mkSpan 4 1)
 
-diagnosing :: SourceCode s => s -> GD
+diagnosing :: (SourceCode s) => s -> GD
 diagnosing s =
   GD "boom" Nothing (buildContext s [(span4, hereLabel)]) Nothing Nothing [] Nothing Nothing
 
@@ -66,19 +66,21 @@ prop_identical = do
 prop_mixed :: PropertyT IO ()
 prop_mixed = do
   let other = rightOrErr (mkNamedSource "other.hs" "main = pure ()\n")
-      ctx   = buildContextMulti
-                (  (someSource lineSource, [(span4, Primary, hereLabel)])
-              :| [(someSource other,      [(rightOrErr (mkSpan 0 4), Secondary, hereLabel)])])
-      d     = GD "boom" Nothing ctx Nothing Nothing [] Nothing Nothing
-      g     = renderG plainConfig d
+      ctx =
+        buildContextMulti
+          ( (someSource lineSource, [(span4, Primary, hereLabel)])
+              :| [(someSource other, [(rightOrErr (mkSpan 0 4), Secondary, hereLabel)])]
+          )
+      d = GD "boom" Nothing ctx Nothing Nothing [] Nothing Nothing
+      g = renderG plainConfig d
   assert ("virtual.buf" `T.isInfixOf` g)
   assert ("other.hs" `T.isInfixOf` g)
 
 prop_stale :: PropertyT IO ()
 prop_stale = do
   let tiny = LineSource "short.buf" ["ab"]
-      far  = rightOrErr (mkSpan 50 3)
-      d    = GD "boom" Nothing (buildContext tiny [(far, hereLabel)]) Nothing Nothing [] Nothing Nothing
+      far = rightOrErr (mkSpan 50 3)
+      d = GD "boom" Nothing (buildContext tiny [(far, hereLabel)]) Nothing Nothing [] Nothing Nothing
   assert ("boom" `T.isInfixOf` renderG plainConfig d)
   assert ("boom" `T.isInfixOf` renderN plainConfig d)
   assert ("boom" `T.isInfixOf` renderJ plainConfig d)

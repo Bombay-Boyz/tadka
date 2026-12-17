@@ -1,4 +1,5 @@
 {-# OPTIONS_GHC -Wno-redundant-constraints #-}
+
 -- The @Token s ~ Char@ constraints below are deliberate: they are not used by
 -- the code, they restrict callers to streams whose offsets are code points.
 -- GHC reports a constraint it does not need as redundant, so that warning is
@@ -11,14 +12,15 @@
 --
 -- No compatibility guarantee.
 module Tadka.Interop.Megaparsec
-  ( spanFromError
-  , spanFromBundle
-  ) where
+  ( spanFromError,
+    spanFromBundle,
+  )
+where
 
-import           Data.List.NonEmpty    (NonEmpty (..))
-import           Tadka                 (Span, SpanBuildError, mkSpan)
-import           Text.Megaparsec       (Stream, Token)
-import           Text.Megaparsec.Error (ParseError, ParseErrorBundle (..), errorOffset)
+import Data.List.NonEmpty (NonEmpty (..))
+import Tadka (Span, SpanBuildError, mkSpan)
+import Text.Megaparsec (Stream, Token)
+import Text.Megaparsec.Error (ParseError, ParseErrorBundle (..), errorOffset)
 
 -- | A 'Span' of the given length at a megaparsec error's offset.
 --

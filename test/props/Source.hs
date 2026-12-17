@@ -5,25 +5,29 @@
 -- of the full line enumeration.
 module Source (group) where
 
-import           Data.Text                  (Text)
-import qualified Data.Text                  as T
-
-import           Hedgehog
-import qualified Hedgehog.Gen               as Gen
-import qualified Hedgehog.Range             as Range
-
-import           Tadka                      (NamedSource, mkNamedSource, sourceName,
-                                             sourceText)
-import           Tadka.Internal.SourceCode  (SourceCode (..))
+import Data.Text (Text)
+import Data.Text qualified as T
+import Hedgehog
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+import Tadka
+  ( NamedSource,
+    mkNamedSource,
+    sourceName,
+    sourceText,
+  )
+import Tadka.Internal.SourceCode (SourceCode (..))
 
 group :: Group
-group = Group "SourceCode"
-  [ ("scName is the source name",            prop_name)
-  , ("scLines (1, huge) enumerates all lines", prop_full)
-  , ("scLines window == filtered enumeration", prop_window)
-  ]
+group =
+  Group
+    "SourceCode"
+    [ ("scName is the source name", prop_name),
+      ("scLines (1, huge) enumerates all lines", prop_full),
+      ("scLines window == filtered enumeration", prop_window)
+    ]
 
-rightOrErr :: Show a => Either a b -> b
+rightOrErr :: (Show a) => Either a b -> b
 rightOrErr = either (error . show) id
 
 genSource :: Gen NamedSource
@@ -34,9 +38,10 @@ genSource = do
 
 allLines :: NamedSource -> [(Int, Text)]
 allLines ns = zip [1 ..] (map dropCR (T.splitOn (T.singleton '\n') (sourceText ns)))
-  where dropCR t = case T.stripSuffix (T.singleton '\r') t of
-          Just t' -> t'
-          Nothing -> t
+  where
+    dropCR t = case T.stripSuffix (T.singleton '\r') t of
+      Just t' -> t'
+      Nothing -> t
 
 prop_name :: Property
 prop_name = property $ do
@@ -55,4 +60,4 @@ prop_window = property $ do
   ns <- forAll genSource
   lo <- forAll (Gen.int (Range.linear (-3) 12))
   hi <- forAll (Gen.int (Range.linear (-3) 12))
-  scLines ns (lo, hi) === [ p | p@(n, _) <- allLines ns, n >= lo, n <= hi ]
+  scLines ns (lo, hi) === [p | p@(n, _) <- allLines ns, n >= lo, n <= hi]
