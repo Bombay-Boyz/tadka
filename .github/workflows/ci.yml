@@ -124,10 +124,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: HLint
+      # A pinned release binary, verified by checksum. (The unpinned run.sh script
+      # from the HLint repository failed to resolve a download URL.)
+      - name: Install HLint 3.10
         run: |
-          curl -sSL https://raw.githubusercontent.com/ndmitchell/hlint/master/misc/run.sh \
-            | sh -s src interop tadka-highlight/src tools
+          curl -fsSL -o hlint.tgz https://github.com/ndmitchell/hlint/releases/download/v3.10/hlint-3.10-x86_64-linux.tar.gz
+          echo "ccabc8802a58154699a3583b8dddc5ea2e6d65753a62c45c0e80088ebb16b42b  hlint.tgz" | sha256sum -c -
+          mkdir -p "$HOME/.local"
+          tar -xzf hlint.tgz -C "$HOME/.local"
+          echo "$HOME/.local/hlint-3.10" >> "$GITHUB_PATH"
+
+      - name: HLint
+        run: hlint src interop tadka-highlight/src tools
 
   # ---------------------------------------------------------------------------
   # Formatting. Reports on every run but does not block until the tree has been
@@ -341,6 +349,12 @@ jobs:
       # so tools/coverage.sh can compile the suites with -fhpc directly.
       - name: Install dependencies
         run: cabal build all --only-dependencies --enable-tests --write-ghc-environment-files=always
+
+      # The environment file also lists the in-place package database, which does
+      # not exist because only the dependencies were built, and GHC refuses to
+      # start when a listed database is missing.
+      - name: Drop the missing in-place package database
+        run: sed -i '/dist-newstyle\/packagedb/d' .ghc.environment.*
 
       - name: Coverage (enforces MIN_COVERAGE)
         run: sh tools/coverage.sh

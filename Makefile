@@ -22,7 +22,7 @@ format:
 format-check:
 	ormolu --mode check $(HS_SOURCES)
 
-# HLint over the library code (CI runs the same command and gates on it).
+# HLint over the library code (CI runs the same command with HLint 3.10 and gates on it).
 lint:
 	hlint src interop tadka-highlight/src tools
 
