@@ -29,6 +29,9 @@ All notable changes are recorded here.
   behaviour change). The `format` job installs that pinned release binary,
   verified by SHA-256, instead of compiling Ormolu, and now blocks. The generated
   width table and the documentation examples are excluded.
+- The `lint` job installs a pinned HLint 3.10 release binary, verified by
+  SHA-256, instead of the unpinned `run.sh` script, which failed to resolve a
+  download URL.
 - `tools/coverage.sh` (`make coverage`) measures library coverage with `-fhpc`
   and `hpc` directly and enforces a minimum; the CI `coverage` job uses it
   instead of `cabal test --enable-coverage`, whose report step fails under
