@@ -138,8 +138,7 @@ jobs:
         run: hlint src interop tadka-highlight/src tools
 
   # ---------------------------------------------------------------------------
-  # Formatting. Reports on every run but does not block until the tree has been
-  # formatted once (`make format`); then remove `continue-on-error`.
+  # Formatting with a pinned Ormolu, as `make format-check` does locally.
   # ---------------------------------------------------------------------------
   format:
     runs-on: ubuntu-latest
@@ -226,6 +225,8 @@ jobs:
   # ---------------------------------------------------------------------------
   lower-bounds:
     runs-on: ubuntu-latest
+    # Report-only until it has been green once on `main` (see docs/RELEASING.md);
+    # then delete the next line.
     continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -333,9 +334,6 @@ jobs:
   # ---------------------------------------------------------------------------
   coverage:
     runs-on: ubuntu-latest
-    # Report-only until it has been green once on `main` (see docs/RELEASING.md);
-    # then delete this line.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

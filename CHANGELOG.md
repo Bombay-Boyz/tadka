@@ -32,6 +32,10 @@ All notable changes are recorded here.
 - The `lint` job installs a pinned HLint 3.10 release binary, verified by
   SHA-256, instead of the unpinned `run.sh` script, which failed to resolve a
   download URL.
+- The generated-code golden fixture no longer depends on the `text` release:
+  `text` 2.0 prints `Data.Text.pack` where later releases print
+  `Data.Text.Internal.pack`, which failed the `lower-bounds` job.
+- `coverage` now blocks (it has passed on `main`).
 - `tools/coverage.sh` (`make coverage`) measures library coverage with `-fhpc`
   and `hpc` directly and enforces a minimum; the CI `coverage` job uses it
   instead of `cabal test --enable-coverage`, whose report step fails under

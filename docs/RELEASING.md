@@ -41,8 +41,10 @@ Never rewrite a published tag or history. A mistake is fixed by a new release.
 
 ## CI jobs that do not block yet
 
-- `coverage` runs `tools/coverage.sh` and enforces a minimum. It reports without blocking until it has been green once on `main`; then delete its `continue-on-error: true` line.
-- `lower-bounds` and the macOS and Windows platform jobs: see the comments on each job in `.github/workflows/ci.yml` for when they become blocking.
+- `lower-bounds` builds and tests with the oldest allowed dependencies. It reports without blocking until it has been green once on `main`; then delete its `continue-on-error: true` line.
+- The Windows platform job is experimental (`experimental: true` in the matrix); promote it the same way.
+
+`coverage` (`tools/coverage.sh`, minimum 60%) and `format` already block.
 
 ## Unicode data
 
