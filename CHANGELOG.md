@@ -2,7 +2,14 @@
 
 All notable changes are recorded here. 
 
-## Unreleased
+## 3.0.0.1
+
+### Changed
+
+- The width tables follow Unicode 17.0.0 (they were generated from 15.1.0), so
+  newly assigned wide characters and emoji are measured correctly. The
+  source data and its SHA-256 digests are recorded in
+  `tools/ucd-checksums.txt`.
 
 ### Security
 
