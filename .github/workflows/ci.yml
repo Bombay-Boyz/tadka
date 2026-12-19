@@ -225,9 +225,6 @@ jobs:
   # ---------------------------------------------------------------------------
   lower-bounds:
     runs-on: ubuntu-latest
-    # Report-only until it has been green once on `main` (see docs/RELEASING.md);
-    # then delete the next line.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

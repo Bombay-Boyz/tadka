@@ -36,6 +36,7 @@ All notable changes are recorded here.
   `text` 2.0 prints `Data.Text.pack` where later releases print
   `Data.Text.Internal.pack`, which failed the `lower-bounds` job.
 - `coverage` now blocks (it has passed on `main`).
+- `lower-bounds` now blocks (it has passed on `main`).
 - `tools/coverage.sh` (`make coverage`) measures library coverage with `-fhpc`
   and `hpc` directly and enforces a minimum; the CI `coverage` job uses it
   instead of `cabal test --enable-coverage`, whose report step fails under
