@@ -45,7 +45,7 @@ import System.Process (callProcess, readProcess)
 
 -- | Pinned Unicode Character Database version. Bump deliberately and rerun.
 ucdVersion :: String
-ucdVersion = "15.1.0"
+ucdVersion = "17.0.0"
 
 ucdBaseUrl :: String
 ucdBaseUrl = "https://www.unicode.org/Public/" <> ucdVersion <> "/ucd"
