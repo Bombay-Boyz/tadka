@@ -153,6 +153,18 @@ prettyJSON = go 0
 normalizeGhcInternal :: Text -> Text
 normalizeGhcInternal = T.replace (T.pack "GHC.Internal.") (T.pack "GHC.")
 
+-- | The same idea for the @text@ package: the oldest allowed release (2.0)
+-- defines @pack@ in @Data.Text@, later releases in @Data.Text.Internal@, and
+-- Template Haskell prints whichever module defines it. Spell it the later way,
+-- which is what the fixture file holds. (@Data.Text.Internal.pack@ does not
+-- contain @Data.Text.pack@, so the replacement is idempotent.)
+normalizeTextPack :: Text -> Text
+normalizeTextPack = T.replace (T.pack "Data.Text.pack") (T.pack "Data.Text.Internal.pack")
+
+-- | Everything that varies with the compiler or library release.
+normalizeGenerated :: Text -> Text
+normalizeGenerated = normalizeTextPack . normalizeGhcInternal
+
 -- (name, rendered output) across all three handlers.
 allFixtures :: [(String, Text)]
 allFixtures =
@@ -160,7 +172,7 @@ allFixtures =
     ++ [(n, renderNarr d) | (n, d) <- narratableFixtures]
     ++ [(n, renderJs d) | (n, d) <- jsonFixtures]
     ++ [(n, renderCtx d) | (n, d) <- contextFixtures]
-    ++ [("generated-parseerror", normalizeGhcInternal (T.pack generatedSource))]
+    ++ [("generated-parseerror", normalizeGenerated (T.pack generatedSource))]
     ++ [("single-label-hyperlink", renderHyperlink (SomeDiagnostic single))]
 
 fixturePath :: String -> FilePath
