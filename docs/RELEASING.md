@@ -39,11 +39,9 @@ Never rewrite a published tag or history. A mistake is fixed by a new release.
   fails the build if such files are tracked.
 - Before pushing a release tag, run `make check-tree`.
 
-## CI jobs that do not block yet
+## CI gates
 
-- The Windows platform job is experimental (`experimental: true` in the matrix); promote it the same way.
-
-`coverage` (`tools/coverage.sh`, minimum 60%), `format` and `lower-bounds` already block.
+Every CI job blocks: build and test on five GHC versions, `lint`, `format`, `hygiene`, `haddock`, `package`, `bench`, `width-table`, `lower-bounds`, the macOS and Windows platform jobs, and `coverage` (`tools/coverage.sh`; at least 90% of the hand-written run-time code, with the Template Haskell module and the generated width table left out because `hpc` cannot judge them).
 
 ## Unicode data
 

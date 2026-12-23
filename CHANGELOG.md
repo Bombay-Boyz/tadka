@@ -2,6 +2,23 @@
 
 All notable changes are recorded here. 
 
+## 3.0.0.2
+
+3.0.0.1 was tagged in git but never uploaded to Hackage; this release carries
+its changes and the following.
+
+### Changed
+
+- The README no longer says in one sentence that `Tadka.Internal` is hidden and
+  in the next that it is exposed. It is hidden.
+- The Windows CI job blocks, like macOS. It had passed repeatedly.
+- Coverage is measured over the hand-written run-time code, with the Template
+  Haskell module (it runs inside the compiler, which `hpc` cannot see) and the
+  generated width table left out. The minimum is 90% and the measured value is
+  93%; counting those two modules gave a misleading 65%.
+- New tests: every JSON report reads back through `FromJSON`, for both cause
+  shapes, and the root object with its `schemaVersion` is accepted.
+
 ## 3.0.0.1
 
 ### Changed

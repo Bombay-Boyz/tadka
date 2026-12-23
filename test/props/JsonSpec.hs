@@ -21,7 +21,7 @@ import Prettyprinter (pretty)
 import Tadka
 import Tadka.Internal (buildContext)
 import Tadka.Internal.Related (walkRelated)
-import Tadka.Internal.Renderer.Json (LabelDTO (..), dtoLabels, toDTO)
+import Tadka.Internal.Renderer.Json (DiagnosticDTO, LabelDTO (..), dtoLabels, toDTO)
 
 group :: Group
 group =
@@ -30,7 +30,9 @@ group =
     [ ("ok label -> stale:false with position", prop_okLabel),
       ("stale label -> stale:true, null position", prop_staleLabel),
       ("JSON render is total (fuelled)", prop_totality),
-      ("JSON render is total (pathological)", prop_totalityCycles)
+      ("JSON render is total (pathological)", prop_totalityCycles),
+      ("a DTO reads back as the DTO it was written from", prop_dtoReadsBack),
+      ("the rendered JSON reads back, schemaVersion included", prop_rootReadsBack)
     ]
 
 rightOrErr :: (Show a) => Either a b -> b
@@ -96,3 +98,25 @@ prop_totalityCycles = withTests 1 . property $ do
   case res of
     Right _ -> success
     Left e -> annotate (show e) >> failure
+
+-- | Whatever the JSON writer produces, the reader accepts and reconstructs, for
+-- both cause shapes. A consumer written in Haskell relies on this.
+prop_dtoReadsBack :: Property
+prop_dtoReadsBack = property $ do
+  fuel <- forAll (Gen.int (Range.linear 0 3))
+  d <- forAllWith (const "<generated diagnostic>") (genGD fuel)
+  cd <- forAll (Gen.element [CauseSummary, CauseFull])
+  let dto = toDTO cd 8 (walkRelated 8 (SomeDiagnostic d))
+  A.fromJSON (A.toJSON dto) === A.Success dto
+
+-- | The root object of a real report carries an extra @schemaVersion@ key; the
+-- reader ignores it.
+prop_rootReadsBack :: Property
+prop_rootReadsBack = property $ do
+  fuel <- forAll (Gen.int (Range.linear 0 3))
+  d <- forAllWith (const "<generated diagnostic>") (genGD fuel)
+  case selectRenderer . pureConfig $ withTarget TJson defaultConfig of
+    SomeRenderer r@(Json _) -> case A.fromJSON (render r d) :: A.Result DiagnosticDTO of
+      A.Success _ -> success
+      A.Error msg -> annotate msg >> failure
+    _ -> failure

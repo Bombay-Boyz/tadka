@@ -13,7 +13,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-MIN_COVERAGE="${MIN_COVERAGE:-60}"
+MIN_COVERAGE="${MIN_COVERAGE:-90}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rm -rf coverage && mkdir -p coverage
@@ -35,10 +35,21 @@ done
 # Every suite has its own `Main`; only the library modules are combined.
 hpc sum --union --exclude=Main --output="$work/all.tix" "$work/props.tix" "$work/golden.tix" "$work/docs.tix" >/dev/null
 
-# Only library modules count: every module under src/.
+# What is measured: every module under src/ except two that `hpc` cannot judge.
+#   Tadka.Internal.TH        runs inside the compiler, while a splice is expanded,
+#                            not in the test programs; its behaviour is tested by
+#                            the derive suites (derived output equals hand-written).
+#   Tadka.Internal.Width.Table  generated data; a lookup touches a few of its
+#                            thousands of range literals. `check-width-table` and
+#                            the width properties cover it.
+# Counting them would make the figure about 25 points lower without saying
+# anything about the tests.
 includes=""
 for f in $(find src -name '*.hs'); do
   m=$(echo "$f" | sed -e 's#^src/##' -e 's#\.hs$##' -e 's#/#.#g')
+  case "$m" in
+    Tadka.Internal.TH | Tadka.Internal.Width.Table) continue ;;
+  esac
   includes="$includes --include=$m"
 done
 

@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               tadka
-version:            3.0.0.1
+version:            3.0.0.2
 synopsis:           Structured error diagnostics & source-span reporting 
  like Rust's miette
 description:

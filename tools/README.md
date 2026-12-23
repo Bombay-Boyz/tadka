@@ -35,7 +35,8 @@ Developer tooling that is **not** part of the published package.
 - `coverage.sh` — expression coverage of `src/` by the golden, props and docs
   suites, using GHC's `-fhpc` and `hpc` directly (cabal's own coverage report
   fails on some GHC/hpc combinations). Writes `coverage/`; fails below
-  `MIN_COVERAGE` (default 60). Run: `sh tools/coverage.sh` (`make coverage`).
+  `MIN_COVERAGE` (default 90). Excludes the Template Haskell module (it runs in the
+  compiler, which `hpc` cannot see) and the generated width table; see the script. Run: `sh tools/coverage.sh` (`make coverage`).
 - `bump-ucd.sh` — moves the width table to a new Unicode release:
   `sh tools/bump-ucd.sh 17.0.0`. Needs network access to unicode.org.
 

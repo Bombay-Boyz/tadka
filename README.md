@@ -494,10 +494,6 @@ hidden (the package does not expose it), and the constructors of the validated
 types (`DiagnosticCode`, `Url`, `TabWidth`, `DiagnosticSpec`) are not exported, so
 the values you hold are always valid.
 
-
-The supported API is the `Tadka` module. The `Tadka.Internal.*` modules are
-exposed for implementers and carry no compatibility guarantee.
-
 Tadka is built and tested with GHC 9.6.7, 9.8.4, 9.10.3, 9.12.4, and 9.14.1.
 The test suites are golden-output tests, property tests, interop round trips,
 generated-code checks, and compile-failure checks for the derive macro.

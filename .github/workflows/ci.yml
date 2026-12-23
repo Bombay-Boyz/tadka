@@ -242,7 +242,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # Other platforms. Terminal detection, line endings and text encodings differ
   # on macOS and Windows; the suites that do not need a POSIX shell run there.
-  # Windows reports without blocking until it has been green once.
+  # Both block: the library detects terminals and encodings, which differ by platform.
   # ---------------------------------------------------------------------------
   platforms:
     runs-on: ${{ matrix.os }}
@@ -254,7 +254,7 @@ jobs:
           - os: macos-latest
             experimental: false
           - os: windows-latest
-            experimental: true
+            experimental: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
